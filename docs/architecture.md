@@ -82,3 +82,4 @@ Layer C modules live at `apps/web/src/modules/<module-id>/index.ts` and are disc
 - **Authentication Isolation**:
   - Sandbox (Zone 1): Fine-grained PAT / GitHub App scoped to feature-branch push & PR creation (triggers Actions without holding merge permission).
   - CI (Zone 2): `GITHUB_TOKEN` for PR comments, labels, and auto-merge.
+
