@@ -236,12 +236,12 @@ export function App() {
       ) : (
         <MarketApp />
       )}
-      <nav className="screen-switch" aria-label="画面の切り替え">
+      <nav className="screen-switch" aria-label="Switch screen">
         <a href="#/" className={onResale ? "" : "on"}>
           GPU Market
         </a>
         <a href={RESALE_HASH} className={onResale ? "on" : ""}>
-          GPU 中古相場
+          Used GPU Prices
         </a>
       </nav>
     </>
