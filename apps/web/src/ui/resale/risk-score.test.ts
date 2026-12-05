@@ -7,7 +7,7 @@ const clean: RiskInput = {
   seller: { ratingCount: 340, accountAgeDays: 900, badRatingRate: 0.01 },
   sellerHighValueListings: 0,
   imageReused: false,
-  description: "自作PCで1年使用しました。動作確認済みです。箱・付属品あり。",
+  description: "Used for a year in my own PC. Tested and working. Box and accessories included.",
   descriptionDuplicated: false,
 };
 
@@ -30,14 +30,14 @@ describe("scoreListing", () => {
     expect(r.reason).toBe("");
   });
 
-  it("flags the spec example 相場の45%・登録7日・評価0件 as danger", () => {
+  it("flags the spec example 45% of market / 7-day account / 0 reviews as danger", () => {
     const r = scoreListing({
       ...clean,
       priceJpy: 113_400,
       seller: { ratingCount: 0, accountAgeDays: 7, badRatingRate: 0 },
     });
     expect(r.level).toBe("danger");
-    expect(r.reason).toBe("相場の45%・登録7日・評価0件");
+    expect(r.reason).toBe("45% of market · account 7 days old · 0 reviews");
   });
 
   it("flags a zero-rating seller listing three H100s as danger", () => {
@@ -49,21 +49,25 @@ describe("scoreListing", () => {
       sellerHighValueListings: 3,
     });
     expect(r.level).toBe("danger");
-    expect(r.reason).toContain("評価0件で3台出品");
+    expect(r.reason).toContain("3 units listed with 0 reviews");
   });
 
   it("detects off-platform contact and payment in the description", () => {
     const r = scoreListing({
       ...clean,
-      description: "即決希望の方はLINEで連絡ください。振込なら値引きします。",
+      description: "For a quick deal contact me on LINE. Discount for bank transfer.",
     });
-    expect(r.reason).toContain("LINEでの連絡に誘導");
-    expect(r.reason).toContain("振込での支払いに誘導");
+    expect(r.reason).toContain("asks to contact via LINE");
+    expect(r.reason).toContain("asks for bank transfer");
     expect(r.score).toBe(25);
   });
 
   it("caps the text signal at 30", () => {
-    const r = scoreListing({ ...clean, description: "LINEで連絡", descriptionDuplicated: true });
+    const r = scoreListing({
+      ...clean,
+      description: "Contact me on LINE",
+      descriptionDuplicated: true,
+    });
     expect(r.score).toBe(30);
   });
 
@@ -97,7 +101,7 @@ describe("scoreListing", () => {
       seller: { ratingCount: 0, accountAgeDays: 1, badRatingRate: 1 },
       sellerHighValueListings: 5,
       imageReused: true,
-      description: "LINEで連絡、振込のみ",
+      description: "Contact on LINE, bank transfer only",
       descriptionDuplicated: true,
     });
     expect(r.score).toBe(100);

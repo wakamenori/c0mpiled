@@ -2,9 +2,9 @@
  * Suspicious listing / seller detection (rule-based, v1).
  *
  * Five signals, each with a capped weight; the sum (max 100) is the risk score.
- *   0-30  ok       問題なし
- *   31-60 caution  注意
- *   61+   danger   危険 (excluded from the price index)
+ *   0-30  ok       OK
+ *   31-60 caution  Caution
+ *   61+   danger   High risk (excluded from the price index)
  *
  * Pure functions only, so the rules can later be replaced by a learned model
  * that returns the same RiskResult shape.
@@ -43,7 +43,7 @@ export interface RiskResult {
   readonly score: number;
   readonly level: RiskLevel;
   readonly signals: readonly RiskSignal[];
-  /** One-line reason for the UI, e.g. "相場の45%・登録7日・評価0件". */
+  /** One-line reason for the UI, e.g. "45% of market · account 7 days old · 0 reviews". */
   readonly reason: string;
   readonly ruleVersion: string;
 }
@@ -59,9 +59,12 @@ const WEIGHTS = {
 const HIGH_VALUE_JPY = 1_000_000;
 
 const OFF_PLATFORM: readonly { pattern: RegExp; reason: string }[] = [
-  { pattern: /LINE|ライン|line\.me/i, reason: "LINEでの連絡に誘導" },
-  { pattern: /振込|振り込み|銀行/, reason: "振込での支払いに誘導" },
-  { pattern: /直接取引|外部で取引|メールで連絡/, reason: "サイト外の取引に誘導" },
+  { pattern: /LINE|ライン|line\.me/i, reason: "asks to contact via LINE" },
+  { pattern: /振込|振り込み|銀行|bank transfer/i, reason: "asks for bank transfer" },
+  {
+    pattern: /直接取引|外部で取引|メールで連絡|off-platform|contact by email/i,
+    reason: "pushes an off-platform deal",
+  },
 ];
 
 export function levelFor(score: number): RiskLevel {
@@ -73,7 +76,7 @@ export function levelFor(score: number): RiskLevel {
 export function scoreListing(input: RiskInput): RiskResult {
   const signals: RiskSignal[] = [];
   const ratio = input.marketPriceJpy > 0 ? input.priceJpy / input.marketPriceJpy : 1;
-  const pctLabel = `相場の${Math.round(ratio * 100)}%`;
+  const pctLabel = `${Math.round(ratio * 100)}% of market`;
 
   // 1. Price far below market.
   if (ratio < 0.6)
@@ -87,21 +90,21 @@ export function scoreListing(input: RiskInput): RiskResult {
   let sellerPoints = 0;
   if (s.accountAgeDays <= 7) {
     sellerPoints += WEIGHTS.seller.age7;
-    sellerReasons.push(`登録${s.accountAgeDays}日`);
+    sellerReasons.push(`account ${s.accountAgeDays} days old`);
   } else if (s.accountAgeDays <= 30) {
     sellerPoints += WEIGHTS.seller.age30;
-    sellerReasons.push(`登録${s.accountAgeDays}日`);
+    sellerReasons.push(`account ${s.accountAgeDays} days old`);
   }
   if (s.ratingCount === 0) {
     sellerPoints += WEIGHTS.seller.noRatings;
-    sellerReasons.push("評価0件");
+    sellerReasons.push("0 reviews");
   } else if (s.ratingCount < 10) {
     sellerPoints += WEIGHTS.seller.fewRatings;
-    sellerReasons.push(`評価${s.ratingCount}件`);
+    sellerReasons.push(`${s.ratingCount} reviews`);
   }
   if (s.badRatingRate >= 0.1) {
     sellerPoints += WEIGHTS.seller.badRate;
-    sellerReasons.push(`悪い評価${Math.round(s.badRatingRate * 100)}%`);
+    sellerReasons.push(`${Math.round(s.badRatingRate * 100)}% negative reviews`);
   }
   if (sellerPoints > 0) {
     signals.push({
@@ -117,20 +120,20 @@ export function scoreListing(input: RiskInput): RiskResult {
       signals.push({
         id: "pattern",
         points: WEIGHTS.pattern.many,
-        reasons: [`評価${s.ratingCount}件で${input.sellerHighValueListings}台出品`],
+        reasons: [`${input.sellerHighValueListings} units listed with ${s.ratingCount} reviews`],
       });
     } else if (input.sellerHighValueListings === 2) {
       signals.push({
         id: "pattern",
         points: WEIGHTS.pattern.two,
-        reasons: ["評価が少なく2台出品"],
+        reasons: ["2 units listed with few reviews"],
       });
     }
   }
 
   // 4. Reused image.
   if (input.imageReused)
-    signals.push({ id: "image", points: WEIGHTS.image.reused, reasons: ["画像の使い回し"] });
+    signals.push({ id: "image", points: WEIGHTS.image.reused, reasons: ["reused photo"] });
 
   // 5. Description: off-platform contact / payment, or copied text.
   const textReasons: string[] = [];
@@ -142,7 +145,7 @@ export function scoreListing(input: RiskInput): RiskResult {
   }
   if (input.descriptionDuplicated) {
     textPoints += WEIGHTS.text.duplicated;
-    textReasons.push("ほかの出品と同じ文面");
+    textReasons.push("same text as other listings");
   }
   if (textPoints > 0)
     signals.push({
@@ -159,13 +162,13 @@ export function scoreListing(input: RiskInput): RiskResult {
     score,
     level: levelFor(score),
     signals,
-    reason: signals.flatMap((sig) => sig.reasons).join("・"),
+    reason: signals.flatMap((sig) => sig.reasons).join(" · "),
     ruleVersion: RULE_VERSION,
   };
 }
 
 export const LEVEL_LABEL: Record<RiskLevel, string> = {
-  ok: "問題なし",
-  caution: "注意",
-  danger: "危険",
+  ok: "OK",
+  caution: "Caution",
+  danger: "High risk",
 };

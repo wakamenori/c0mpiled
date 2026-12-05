@@ -19,7 +19,7 @@ import {
   type SourceId,
 } from "./market.js";
 import { PriceChart } from "./PriceChart.js";
-import { jpy, pct, trendClass } from "./format.js";
+import { jpy, longDate, pct, shortDate, trendClass } from "./format.js";
 
 interface SegmentDef {
   readonly id: string;
@@ -29,10 +29,15 @@ interface SegmentDef {
 }
 
 const SEGMENTS: readonly SegmentDef[] = [
-  { id: "new", label: "新品", condition: "new", packaging: "any" },
-  { id: "used-complete", label: "中古・付属品あり", condition: "used", packaging: "complete" },
-  { id: "used-loose", label: "中古・付属品なし", condition: "used", packaging: "loose" },
-  { id: "junk", label: "ジャンク", condition: "junk", packaging: "any" },
+  { id: "new", label: "New", condition: "new", packaging: "any" },
+  {
+    id: "used-complete",
+    label: "Used · With box & accessories",
+    condition: "used",
+    packaging: "complete",
+  },
+  { id: "used-loose", label: "Used · Without", condition: "used", packaging: "loose" },
+  { id: "junk", label: "For parts", condition: "junk", packaging: "any" },
 ];
 
 const RANGES = [
@@ -51,7 +56,7 @@ const INITIAL_RANGE = RANGES.find((r) => r.id === params.get("range"))?.id ?? "3
 const INITIAL_CHECK = params.get("check") ?? "";
 
 type Verdict = "cheap" | "fair" | "high";
-const VERDICT_LABEL: Record<Verdict, string> = { cheap: "安い", fair: "妥当", high: "高い" };
+const VERDICT_LABEL: Record<Verdict, string> = { cheap: "Cheap", fair: "Fair", high: "High" };
 
 function verdictFor(price: number, band: PriceBand): Verdict {
   if (price < band.low) return "cheap";
@@ -105,9 +110,9 @@ function BandBar({ band, check }: { band: PriceBand; check: number | null }) {
         <span style={{ left: pos(band.high) }}>{jpy(band.high)}</span>
       </div>
       <div className="band-zones">
-        <span>安い</span>
-        <span>妥当（成約の中央50%）</span>
-        <span>高い</span>
+        <span>Cheap</span>
+        <span>Fair (middle 50% of sales)</span>
+        <span>High</span>
       </div>
     </div>
   );
@@ -151,9 +156,9 @@ export function ResaleApp() {
   return (
     <main className="resale-page">
       <header className="top">
-        <span className="brand">GPU 中古相場</span>
+        <span className="brand">Used GPU Prices</span>
         <span className="sample">
-          SAMPLE DATA・出品・成約・価格はすべて架空のサンプルです・{AS_OF} 時点
+          SAMPLE DATA · All listings, sales and prices are fictional · As of {longDate(AS_OF)}
         </span>
       </header>
 
@@ -168,7 +173,7 @@ export function ResaleApp() {
           </button>
         ))}
       </nav>
-      <nav className="chips sub" aria-label="状態・付属品">
+      <nav className="chips sub" aria-label="Condition and accessories">
         {SEGMENTS.map((s) => (
           <button
             key={s.id}
@@ -182,46 +187,46 @@ export function ResaleApp() {
 
       <section className="hero">
         <h1>
-          {name} {seg.label}の相場
-          {q.provisional ? <span className="prov">参考値</span> : null}
+          {name} {seg.label} market price
+          {q.provisional ? <span className="prov">Provisional</span> : null}
         </h1>
         <div className="price">
           {jpy(q.value)}
-          <span className="unit">/枚</span>
+          <span className="unit">/ unit</span>
         </div>
         <p className="facts">
-          前日比 <b className={trendClass(q.changePct)}>{pct(q.changePct, 2)}</b>
-          <span className="dot">・</span>3か月{" "}
+          1D <b className={trendClass(q.changePct)}>{pct(q.changePct, 2)}</b>
+          <span className="dot"> · </span>3M{" "}
           <b className={trendClass(change3m)}>{pct(change3m, 1)}</b>
           {vsNew !== null && amazonNew !== null ? (
             <>
-              <span className="dot">・</span>新品比 <b>{pct(vsNew, 0)}</b>（Amazon 新品{" "}
-              {jpy(amazonNew)}）
+              <span className="dot"> · </span>vs. new <b>{pct(vsNew, 0)}</b> (Amazon new{" "}
+              {jpy(amazonNew)})
             </>
           ) : null}
-          <span className="dot">・</span>直近7日の成約 {q.sampleCount}件の中央値
+          <span className="dot"> · </span>Median of {q.sampleCount} sales in the last 7 days
         </p>
 
         {band.count > 0 ? (
           <div className="checker">
             <BandBar band={band} check={check} />
             <label className="check-input">
-              <span>この価格は？</span>
+              <span>Check a price</span>
               <span className="yen">¥</span>
               <input
                 inputMode="numeric"
                 placeholder={String(band.median)}
                 value={checkText}
                 onChange={(e) => setCheckText(e.target.value)}
-                aria-label="価格を入力"
+                aria-label="Enter a price"
               />
               {verdict !== null && check !== null ? (
                 <span className={`verdict ${verdict}`}>
                   {VERDICT_LABEL[verdict]}
-                  <small>相場との差 {signedYen(check - q.value)}</small>
+                  <small>vs. market {signedYen(check - q.value)}</small>
                 </span>
               ) : (
-                <small className="hint">金額を入れると、安い・妥当・高いを判定します</small>
+                <small className="hint">Enter a price to see if it is cheap, fair or high</small>
               )}
             </label>
           </div>
@@ -230,7 +235,7 @@ export function ResaleApp() {
 
       <section className="chart-block">
         <div className="block-head">
-          <h2>相場の推移</h2>
+          <h2>Price history</h2>
           <div className="tabs">
             {RANGES.map((r) => (
               <button
@@ -255,9 +260,9 @@ export function ResaleApp() {
       <section className="lists">
         <div>
           <div className="block-head">
-            <h2>最近の成約</h2>
+            <h2>Recent sales</h2>
             <span className="muted">
-              危険と判定して相場から除外 {q.riskExcludedCount}件（直近7日）
+              {q.riskExcludedCount} high-risk excluded from the index (last 7 days)
             </span>
           </div>
           <ul className="items">
@@ -269,11 +274,10 @@ export function ResaleApp() {
                   <div className="item-main">
                     <span className="item-title">{t.title}</span>
                     <span className="item-meta">
-                      <SourceTag id={t.sourceId} />・
-                      {t.sourceId === "mercari" ? "売り切れ" : "落札"}{" "}
-                      {t.closedAt.slice(5).replace("-", "/")}
-                      {outlier ? "・外れ値のため除外" : ""}
-                      {risky ? "・相場から除外" : ""}
+                      <SourceTag id={t.sourceId} /> · {t.sourceId === "mercari" ? "Sold" : "Won"}{" "}
+                      {shortDate(t.closedAt)}
+                      {outlier ? " · Excluded as outlier" : ""}
+                      {risky ? " · Excluded from index" : ""}
                     </span>
                     {t.risk && t.risk.level !== "ok" ? (
                       <span className="item-reason">{t.risk.reason}</span>
@@ -288,9 +292,9 @@ export function ResaleApp() {
         </div>
         <div>
           <div className="block-head">
-            <h2>出品中</h2>
+            <h2>Active listings</h2>
             <span className="muted">
-              {listings.length}件・うち危険 {dangerActive}件
+              {listings.length} listings · {dangerActive} high risk
             </span>
           </div>
           <ul className="items">
@@ -306,12 +310,12 @@ export function ResaleApp() {
                     <span className="item-meta">
                       <SourceTag id={l.sourceId} />
                       {auction
-                        ? "・入札中の現在価格"
+                        ? " · Current bid"
                         : l.sourceId === "amazon"
-                          ? "・出品価格"
-                          : "・即決価格"}
+                          ? " · List price"
+                          : " · Buy-now price"}
                     </span>
-                    {cheap ? <span className="item-cheap">相場より {jpy(gap)} 安い</span> : null}
+                    {cheap ? <span className="item-cheap">{jpy(gap)} below market</span> : null}
                     {l.risk && l.risk.level !== "ok" ? (
                       <span className="item-reason">{l.risk.reason}</span>
                     ) : null}
@@ -326,7 +330,7 @@ export function ResaleApp() {
       </section>
 
       <section className="sources">
-        <h2>出品先ごとの比較</h2>
+        <h2>By marketplace</h2>
         <div className="source-grid">
           {bySource.map((s) => (
             <div key={s.source.id}>
@@ -334,8 +338,10 @@ export function ResaleApp() {
               <span className="source-price">{s.priceJpy === null ? "—" : jpy(s.priceJpy)}</span>
               <span className="muted">
                 {s.label}
-                {s.source.id === "amazon" ? "（参考・相場に含めない）" : `・${s.sampleCount}件`}
-                {s.priceJpy !== null ? `・相場との差 ${signedYen(s.priceJpy - q.value)}` : ""}
+                {s.source.id === "amazon"
+                  ? " (reference only, not in index)"
+                  : ` · ${s.sampleCount} sales`}
+                {s.priceJpy !== null ? ` · vs. market ${signedYen(s.priceJpy - q.value)}` : ""}
               </span>
             </div>
           ))}
@@ -344,11 +350,12 @@ export function ResaleApp() {
 
       <footer className="foot">
         <p>
-          相場＝メルカリ売り切れ・ヤフオク落札の直近7日の中央値。中央値から±{OUTLIER_BAND * 100}
-          %以上は外れ値として除外し、成約
-          {MIN_SAMPLES}件未満は参考値。Amazon
-          の新品価格は「新品比」にだけ使う。危険度は価格・出品者の実績・出品の仕方・画像・説明文の
-          5つのサインから0〜100点で出し、61点以上（危険）は相場の計算から除外。相場の幅は除外後の成約の下位25%〜上位25%。
+          Market price = 7-day median of Mercari sold prices and Yahoo! Auctions winning bids. Sales
+          ±{OUTLIER_BAND * 100}% or more from the median are excluded as outliers; fewer than{" "}
+          {MIN_SAMPLES} sales is shown as provisional. Amazon new prices are used only for &quot;vs.
+          new&quot;. Risk is scored 0–100 from five signals (price, seller history, listing pattern,
+          photos, description); 61+ (high risk) is excluded from the index. The price band is the
+          25th–75th percentile of the remaining sales.
         </p>
         <p className="schema">
           {tableCounts()
