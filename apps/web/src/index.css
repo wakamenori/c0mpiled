@@ -617,10 +617,6 @@ body {
   font-size: var(--fs-sm);
   line-height: 1.7;
 }
-.resale .schema {
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 12px;
-}
 
 @media (max-width: 900px) {
   .resale .lists,

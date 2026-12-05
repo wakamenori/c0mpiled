@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { PriceBand } from "./market.js";
+import type { PriceBand } from "./useResaleData.js";
 import { jpy, signedYen } from "./format.js";
 
 type Verdict = "cheap" | "fair" | "high";

@@ -1,8 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import type { ChartPoint } from "./PriceChart.js";
-
-vi.stubGlobal("window", { location: { search: "" } });
-const { chartLayout } = await import("./PriceChart.js");
+import { describe, expect, it } from "vitest";
+import { chartLayout, type ChartPoint } from "./PriceChart.js";
 
 const point = (date: string, value: number, benchmark: number | null = null): ChartPoint => ({
   date,

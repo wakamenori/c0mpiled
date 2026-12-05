@@ -1,4 +1,4 @@
-import type { SourceStat } from "./market.js";
+import type { SourceStat } from "./useResaleData.js";
 import { jpy, signedYen } from "./format.js";
 import { SourceTag } from "./SourceTag.js";
 
@@ -16,12 +16,12 @@ export function SourceComparison({ bySource, market }: Props) {
       </div>
       <div className="source-grid">
         {bySource.map((s) => (
-          <div key={s.source.id}>
-            <SourceTag id={s.source.id} />
+          <div key={s.sourceId}>
+            <SourceTag id={s.sourceId} />
             <span className="source-price">{s.priceJpy === null ? "—" : jpy(s.priceJpy)}</span>
             <span className="muted">
               {s.label}
-              {s.source.id === "amazon"
+              {s.sourceId === "amazon"
                 ? " (reference only, not in index)"
                 : ` · ${s.sampleCount} sales`}
               {s.priceJpy !== null ? ` · vs. market ${signedYen(s.priceJpy - market)}` : ""}
