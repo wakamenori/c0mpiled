@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   asGpuModelId,
   buildMarketSnapshot,
@@ -8,6 +8,7 @@ import {
   type MarketSnapshot,
 } from "@c0mpiled/domain";
 import { apiClient } from "../lib/api.js";
+import { ResaleApp } from "./resale/ResaleApp.js";
 
 const PREVIEW_HTML_BY_SITE: Record<string, string> = {
   ebay: `
@@ -71,7 +72,7 @@ function formatYen(value: number | null): string {
   return `¥${Math.round(value).toLocaleString("ja-JP")}`;
 }
 
-export function App() {
+function MarketApp() {
   const [selectedGpu, setSelectedGpu] = useState<GpuModelId>(asGpuModelId("rtx-4090"));
   const [snapshot, setSnapshot] = useState<MarketSnapshot>(() =>
     buildLocalPreviewSnapshot(asGpuModelId("rtx-4090")),
@@ -207,5 +208,42 @@ export function App() {
         </div>
       </section>
     </main>
+  );
+}
+
+// Hash routing keeps the market screen at "/" (default entry) and adds the
+// resale price index dashboard at "#/resale" without touching the server.
+const RESALE_HASH = "#/resale";
+
+function subscribeHash(onChange: () => void): () => void {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+function readHash(): string {
+  return window.location.hash;
+}
+
+export function App() {
+  const hash = useSyncExternalStore(subscribeHash, readHash);
+  const onResale = hash === RESALE_HASH;
+  return (
+    <>
+      {onResale ? (
+        <div className="resale">
+          <ResaleApp />
+        </div>
+      ) : (
+        <MarketApp />
+      )}
+      <nav className="screen-switch" aria-label="画面の切り替え">
+        <a href="#/" className={onResale ? "" : "on"}>
+          GPU Market
+        </a>
+        <a href={RESALE_HASH} className={onResale ? "on" : ""}>
+          GPU 中古相場
+        </a>
+      </nav>
+    </>
   );
 }
