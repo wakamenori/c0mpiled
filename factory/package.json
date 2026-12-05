@@ -14,6 +14,7 @@
     "gate:evaluate": "tsx gates/evaluate-pr.ts"
   },
   "dependencies": {
+    "@c0mpiled/domain": "workspace:*",
     "z3-solver": "^5.5.0"
   },
   "devDependencies": {

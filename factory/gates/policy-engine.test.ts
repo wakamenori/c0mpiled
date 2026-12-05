@@ -18,7 +18,7 @@ const BASE_SAFE_INPUT: VerdictInput = {
 
 describe("matchGlob", () => {
   it("matches nested paths with **", () => {
-    expect(matchGlob("apps/web/src/modules/sample-alpha/index.ts", "apps/web/src/modules/**")).toBe(
+    expect(matchGlob("apps/domain/src/parsers/ebay/index.ts", "apps/domain/src/parsers/**")).toBe(
       true,
     );
     expect(matchGlob(".github/workflows/factory-ci.yml", ".github/workflows/**")).toBe(true);
@@ -36,11 +36,11 @@ describe("classifyFileLayer", () => {
   it("classifies immutable, protected, autonomous, and unknown paths accurately", () => {
     expect(classifyFileLayer("factory/policy.json", policy)).toBe("IMMUTABLE");
     expect(classifyFileLayer(".github/workflows/factory-ci.yml", policy)).toBe("IMMUTABLE");
-    expect(classifyFileLayer("apps/web/src/core/index.ts", policy)).toBe("PROTECTED");
-    expect(classifyFileLayer("apps/web/src/modules/index.ts", policy)).toBe("PROTECTED");
-    expect(classifyFileLayer("apps/web/src/modules/sample-alpha/index.ts", policy)).toBe(
-      "AUTONOMOUS",
-    );
+    expect(classifyFileLayer("apps/domain/src/core/index.ts", policy)).toBe("PROTECTED");
+    expect(classifyFileLayer("apps/domain/src/parsers/index.ts", policy)).toBe("PROTECTED");
+    expect(classifyFileLayer("apps/api/drizzle/0000_initial.sql", policy)).toBe("PROTECTED");
+    expect(classifyFileLayer("apps/domain/src/parsers/ebay/index.ts", policy)).toBe("AUTONOMOUS");
+    expect(classifyFileLayer("apps/api/src/routes/market.ts", policy)).toBe("AUTONOMOUS");
     expect(classifyFileLayer("apps/web/src/ui/App.tsx", policy)).toBe("AUTONOMOUS");
     expect(classifyFileLayer("docs/architecture.md", policy)).toBe("UNKNOWN");
   });

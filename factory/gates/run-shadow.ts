@@ -1,8 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import type { FactoryModule } from "../../apps/web/src/contracts/index.js";
-import { evaluateModules } from "../../apps/web/src/core/index.js";
+import { asGpuModelId, buildMarketSnapshot, registeredParsers } from "@c0mpiled/domain";
 import { loadPolicy, repoRoot } from "./policy-engine.js";
 import type { GateCheckResult, ShadowDiffReport, ShadowSampleResult } from "./types.js";
 
@@ -10,33 +8,11 @@ interface BaselineFile {
   readonly version: string;
   readonly samples: readonly {
     readonly requestId: string;
-    readonly payload: Readonly<Record<string, unknown>>;
+    readonly gpuModelId: string;
+    readonly pages: Readonly<Record<string, string>>;
     readonly expectedStatus: string;
     readonly expectedValue: number | null;
   }[];
-}
-
-async function discoverLayerCModules(): Promise<FactoryModule[]> {
-  const modulesDir = resolve(repoRoot(), "apps/web/src/modules");
-  const entryFiles = readdirSync(modulesDir)
-    .toSorted((a, b) => a.localeCompare(b))
-    .map((entry) => resolve(modulesDir, entry))
-    .filter((dirPath) => statSync(dirPath).isDirectory())
-    .map((dirPath) => resolve(dirPath, "index.ts"))
-    .filter((entryFile) => existsSync(entryFile));
-
-  const loadedModules = await Promise.all(
-    entryFiles.map(
-      (entryFile) =>
-        import(pathToFileURL(entryFile).href) as Promise<{
-          default?: FactoryModule;
-        }>,
-    ),
-  );
-
-  return loadedModules
-    .map((loaded) => loaded.default)
-    .filter((mod): mod is FactoryModule => Boolean(mod));
 }
 
 export async function runShadowComparison(): Promise<{
@@ -46,19 +22,25 @@ export async function runShadowComparison(): Promise<{
   const policy = loadPolicy();
   const baselinePath = resolve(repoRoot(), "factory/baselines/shadow-baseline.json");
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as BaselineFile;
-  const registeredModules = await discoverLayerCModules();
 
   const samples: ShadowSampleResult[] = [];
   let maxDeltaRatio = 0;
   let errorCount = 0;
 
   for (const sample of baseline.samples) {
-    const summary = evaluateModules(registeredModules, {
-      requestId: sample.requestId,
-      payload: sample.payload,
-    });
+    const gpuModelId = asGpuModelId(sample.gpuModelId);
+    const rawListings = registeredParsers.flatMap((parser) =>
+      parser.parse({
+        siteId: parser.siteId,
+        gpuModelId,
+        url: `https://shadow.local/${parser.siteId}`,
+        html: sample.pages[parser.siteId] ?? "",
+        fetchedAt: 1_700_000_000_000,
+      }),
+    );
 
-    const actualValue = summary.aggregatedValue;
+    const summary = buildMarketSnapshot(gpuModelId, rawListings);
+    const actualValue = summary.medianPriceJpy;
     const actualStatus = summary.status;
 
     let deltaRatio = 0;
@@ -114,7 +96,7 @@ export async function runShadowComparison(): Promise<{
     passed: withinThreshold,
     severity: withinThreshold ? "info" : "warning",
     summary: withinThreshold
-      ? `Shadow diff within threshold across ${registeredModules.length} auto-discovered modules (maxDelta=${(maxDeltaRatio * 100).toFixed(2)}% <= ${(policy.shadowThresholds.maxDeltaRatio * 100).toFixed(2)}%, errors=${errorCount}).`
+      ? `Shadow diff within threshold across ${registeredParsers.length} marketplace parsers (maxDelta=${(maxDeltaRatio * 100).toFixed(2)}% <= ${(policy.shadowThresholds.maxDeltaRatio * 100).toFixed(2)}%, errors=${errorCount}).`
       : `Shadow diff EXCEEDED threshold (maxDelta=${(maxDeltaRatio * 100).toFixed(2)}% > ${(policy.shadowThresholds.maxDeltaRatio * 100).toFixed(2)}%, errors=${errorCount}). Escalating to HUMAN_APPROVAL.`,
     details: samples.map(
       (s) =>
@@ -125,7 +107,6 @@ export async function runShadowComparison(): Promise<{
   return { check, report };
 }
 
-// CLI entry point
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { check, report } = await runShadowComparison();
   console.log(JSON.stringify({ check, report }, null, 2));

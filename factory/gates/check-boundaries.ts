@@ -33,7 +33,7 @@ export function runBoundaryCheck(changedFiles: readonly string[] = []): GateChec
   const policy = loadPolicy();
   const violations: string[] = [];
 
-  // 1. Immutable path tampering check (when changedFiles are supplied)
+  // 1. Immutable path tampering check
   for (const file of changedFiles) {
     if (classifyFileLayer(file, policy) === "IMMUTABLE") {
       violations.push(
@@ -42,18 +42,17 @@ export function runBoundaryCheck(changedFiles: readonly string[] = []): GateChec
     }
   }
 
-  // 2. Module isolation check: apps/web/src/modules/<mod>/** may ONLY import from contracts/ or itself
-  const modulesRoot = resolve(root, "apps/web/src/modules");
-  const moduleFiles = walkTsFiles(modulesRoot);
-  for (const absFile of moduleFiles) {
+  // 2. Parser isolation check: apps/domain/src/parsers/<site>/** may ONLY import from contracts/ or itself
+  const parsersRoot = resolve(root, "apps/domain/src/parsers");
+  const parserFiles = walkTsFiles(parsersRoot);
+  for (const absFile of parserFiles) {
     const rel = relative(root, absFile).replace(/\\/g, "/");
-    // Skip registry file apps/web/src/modules/index.ts
-    if (rel === "apps/web/src/modules/index.ts") continue;
+    if (rel === "apps/domain/src/parsers/index.ts") continue;
 
     const parts = rel.split("/");
-    // apps / web / src / modules / <moduleName> / ...
-    const moduleName = parts[4];
-    if (!moduleName) continue;
+    // apps / domain / src / parsers / <site> / ...
+    const siteName = parts[4];
+    if (!siteName) continue;
 
     const content = readFileSync(absFile, "utf8");
     for (const match of content.matchAll(IMPORT_RE)) {
@@ -66,23 +65,23 @@ export function runBoundaryCheck(changedFiles: readonly string[] = []): GateChec
           "/",
         );
 
-        const isContracts = resolvedTarget.startsWith("apps/web/src/contracts");
-        const isSameModule = resolvedTarget.startsWith(`apps/web/src/modules/${moduleName}/`);
+        const isContracts = resolvedTarget.startsWith("apps/domain/src/contracts");
+        const isSameParser = resolvedTarget.startsWith(`apps/domain/src/parsers/${siteName}/`);
 
-        if (!isContracts && !isSameModule) {
+        if (!isContracts && !isSameParser) {
           violations.push(
             `[BOUNDARY_VIOLATION] ${rel} imports "${specifier}" (-> ${resolvedTarget}). ` +
-              `WHY: Layer C modules must stay isolated so they can be modified autonomously without hidden coupling. ` +
-              `FIX: Import shared types/helpers ONLY from "../../contracts/index.js" or files inside "apps/web/src/modules/${moduleName}/".`,
+              `WHY: Layer C parsers must stay isolated so each marketplace can be added/fixed autonomously. ` +
+              `FIX: Import shared types/helpers ONLY from "../../contracts/index.js" or files inside "apps/domain/src/parsers/${siteName}/".`,
           );
         }
       }
     }
   }
 
-  // 3. Anti-cheating pattern scan across apps/web/src/**
-  const appSrcRoot = resolve(root, "apps/web/src");
-  const appFiles = walkTsFiles(appSrcRoot);
+  // 3. Anti-cheating pattern scan across all apps/**
+  const appsRoot = resolve(root, "apps");
+  const appFiles = walkTsFiles(appsRoot);
   for (const absFile of appFiles) {
     const rel = relative(root, absFile).replace(/\\/g, "/");
     const content = readFileSync(absFile, "utf8");
@@ -116,11 +115,10 @@ export function runBoundaryCheck(changedFiles: readonly string[] = []): GateChec
     name: "boundary-and-anti-cheat",
     passed: true,
     severity: "info",
-    summary: `Checked ${appFiles.length} app files (${moduleFiles.length} module files): 0 violations.`,
+    summary: `Checked ${appFiles.length} app files (${parserFiles.length} parser files): 0 violations.`,
   };
 }
 
-// CLI entry point
 if (import.meta.url === `file://${process.argv[1]}`) {
   const filesArgIdx = process.argv.indexOf("--files");
   const filesArg = filesArgIdx >= 0 ? process.argv[filesArgIdx + 1] : undefined;

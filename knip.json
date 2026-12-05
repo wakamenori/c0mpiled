@@ -4,8 +4,15 @@
     ".": {
       "ignoreDependencies": ["tsx", "vitest"]
     },
+    "apps/domain": {
+      "entry": ["src/oracles/*.test.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/api": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"]
+    },
     "apps/web": {
-      "entry": ["src/modules/*/index.ts", "src/**/*.test.ts"],
       "project": ["src/**/*.{ts,tsx}"]
     },
     "factory": {

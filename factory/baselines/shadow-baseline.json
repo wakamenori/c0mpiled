@@ -1,30 +1,23 @@
 {
-  "version": "1.0.0",
-  "description": "Fixed golden snapshot inputs & baseline outputs for Shadow Diff verification.",
+  "version": "2.0.0",
+  "description": "Golden GPU marketplace HTML snapshots for Shadow Diff verification.",
   "samples": [
     {
-      "requestId": "shadow-normal-01",
-      "payload": {
-        "alphaScore": 100,
-        "betaScore": 104
+      "requestId": "shadow-rtx4090-mixed-01",
+      "gpuModelId": "rtx-4090",
+      "pages": {
+        "ebay": "<article class=\"ebay-item\" data-id=\"eb-1\"><h3 class=\"ebay-title\">RTX 4090 24GB</h3><span class=\"ebay-price-usd\">$1,720</span><span class=\"ebay-shipping-usd\">$30</span><span class=\"ebay-seller-rating\">99.4%</span><span class=\"ebay-seller-reviews\">420</span><span class=\"ebay-condition\">Used</span></article><article class=\"ebay-item\" data-id=\"eb-box\"><h3 class=\"ebay-title\">RTX 4090 Empty Box Only</h3><span class=\"ebay-price-usd\">$95</span><span class=\"ebay-shipping-usd\">$15</span><span class=\"ebay-seller-rating\">99%</span><span class=\"ebay-seller-reviews\">90</span><span class=\"ebay-condition\">Used</span></article>",
+        "mercari": "<li class=\"mercari-card\" data-item-id=\"mc-1\"><span class=\"mercari-title\">RTX 4090 24GB 美品</span><span class=\"mercari-price-jpy\">¥305,000</span><span class=\"mercari-seller-rating\">99.2%</span><span class=\"mercari-seller-reviews\">140</span><span class=\"mercari-condition\">目立った傷や汚れなし</span></li><li class=\"mercari-card\" data-item-id=\"mc-scam\"><span class=\"mercari-title\">RTX 4090 新品</span><span class=\"mercari-price-jpy\">¥110,000</span><span class=\"mercari-seller-rating\">62%</span><span class=\"mercari-seller-reviews\">1</span><span class=\"mercari-condition\">新品</span></li>"
       },
       "expectedStatus": "healthy",
-      "expectedValue": 102
+      "expectedValue": 288125
     },
     {
-      "requestId": "shadow-degraded-02",
-      "payload": {
-        "alphaScore": 250,
-        "betaScore": -10
-      },
-      "expectedStatus": "degraded",
-      "expectedValue": 250
-    },
-    {
-      "requestId": "shadow-circuit-open-03",
-      "payload": {
-        "alphaScore": 0,
-        "betaScore": "corrupted"
+      "requestId": "shadow-rtx4090-circuit-open-02",
+      "gpuModelId": "rtx-4090",
+      "pages": {
+        "ebay": "",
+        "mercari": ""
       },
       "expectedStatus": "circuit_open",
       "expectedValue": null

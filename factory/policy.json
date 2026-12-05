@@ -1,20 +1,30 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0",
   "immutablePaths": [".github/workflows/**", "factory/**"],
   "protectedPaths": [
-    "apps/web/src/contracts/**",
-    "apps/web/src/core/**",
-    "apps/web/src/oracles/**",
-    "apps/web/src/modules/index.ts",
+    "apps/domain/src/contracts/**",
+    "apps/domain/src/core/**",
+    "apps/domain/src/oracles/**",
+    "apps/domain/src/parsers/index.ts",
+    "apps/domain/src/index.ts",
+    "apps/api/src/db/**",
+    "apps/api/drizzle/**",
+    "apps/api/src/app.ts",
+    "apps/api/src/index.ts",
+    "apps/api/wrangler.jsonc",
+    "apps/web/src/lib/**",
     "package.json",
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
     ".oxlintrc.json",
+    ".oxfmtrc.json",
     "knip.json",
     "AGENTS.md"
   ],
   "autonomousPaths": [
-    "apps/web/src/modules/**",
+    "apps/domain/src/parsers/**",
+    "apps/api/src/routes/**",
+    "apps/api/src/fetchers/**",
     "apps/web/src/ui/**",
     "apps/web/src/index.css",
     "apps/web/index.html"
@@ -24,7 +34,7 @@
       "id": "no-as-any",
       "pattern": "\\bas\\s+any\\b",
       "reason": "Type evasion via `as any` breaks Layer B type invariants.",
-      "guidance": "Use unknown + runtime type guard or branded constructors in apps/web/src/contracts/index.ts."
+      "guidance": "Use unknown + runtime type guard or branded constructors in apps/domain/src/contracts/index.ts."
     },
     {
       "id": "no-ts-ignore",

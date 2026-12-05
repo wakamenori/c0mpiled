@@ -103,3 +103,62 @@ body {
   font-weight: 600;
   margin-top: 4px;
 }
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tab-group {
+  display: flex;
+  gap: 8px;
+}
+
+.btn {
+  cursor: pointer;
+}
+
+.btn-active {
+  border-color: #6e9bff;
+  font-weight: 700;
+}
+
+.listing-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.listing-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.listing-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.listing-meta {
+  color: #8d9bb6;
+  margin-top: 4px;
+}
+
+.listing-price {
+  text-align: right;
+  min-width: 130px;
+}
+
+.listing-price-main {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.card-spaced {
+  margin-bottom: 20px;
+}
