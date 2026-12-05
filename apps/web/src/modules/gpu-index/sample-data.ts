@@ -700,3 +700,41 @@ export function tableCounts(): readonly { table: string; rows: number }[] {
     { table: "listing_risk_scores", rows: sum((t) => t.riskScores.length) },
   ];
 }
+
+function quantile(sorted: readonly number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const pos = (sorted.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  const a = sorted[lo] ?? 0;
+  const b = sorted[hi] ?? a;
+  return a + (b - a) * (pos - lo);
+}
+
+export interface PriceBand {
+  readonly low: number; // 25th percentile
+  readonly median: number;
+  readonly high: number; // 75th percentile
+  readonly min: number;
+  readonly max: number;
+  readonly count: number;
+}
+
+/** Spread of the deals behind today's index (same exclusions as the index). */
+export function priceBand(skuId: string, condition: Condition, packaging: PackagingFilter): PriceBand {
+  const t = tables(skuId);
+  const from = dateFor(HISTORY_DAYS - WINDOW_DAYS);
+  const prices = t.transactions
+    .filter((x) => x.closedAt >= from && matches(x, condition, packaging) && t.riskByListing.get(x.listingId)?.level !== "danger")
+    .map((x) => x.priceJpy);
+  const raw = median(prices);
+  const kept = prices.filter((v) => Math.abs(v / raw - 1) < OUTLIER_BAND).toSorted((a, b) => a - b);
+  return {
+    low: yen(quantile(kept, 0.25)),
+    median: yen(quantile(kept, 0.5)),
+    high: yen(quantile(kept, 0.75)),
+    min: kept[0] ?? 0,
+    max: kept[kept.length - 1] ?? 0,
+    count: kept.length,
+  };
+}
