@@ -34,4 +34,11 @@
     "GITHUB_REPO": "wakamenori/c0mpiled",
     "MAX_RETRIES": "2",
   },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+    },
+  },
 }

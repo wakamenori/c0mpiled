@@ -142,6 +142,21 @@ async function postCallback(callbackUrl, callbackSecret, payload) {
   await fetch(callbackUrl, { method: "POST", headers, body: raw });
 }
 
+function logStep(step, req, extra = {}) {
+  console.log(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      component: "sandbox-runner",
+      step,
+      issueNumber: req.issueNumber,
+      attempt: req.attempt,
+      mode: req.mode,
+      branch: req.branch,
+      ...extra,
+    }),
+  );
+}
+
 async function executeJob(req) {
   const workdir = mkdtempSync(join(tmpdir(), `factory-issue-${req.issueNumber}-`));
   const gitEnv = {
@@ -151,6 +166,7 @@ async function executeJob(req) {
   };
 
   try {
+    logStep("clone_start", req);
     const repoUrl = `https://x-access-token:${req.githubToken}@github.com/${req.repo}.git`;
     await runCmd("git", ["clone", "--depth", "20", repoUrl, workdir], tmpdir(), gitEnv);
     await runCmd("git", ["config", "user.name", "c0mpiled-factory[bot]"], workdir, gitEnv);
@@ -162,6 +178,7 @@ async function executeJob(req) {
     } catch {
       await runCmd("git", ["checkout", "-b", req.branch], workdir, gitEnv);
     }
+    logStep("install_start", req);
 
     try {
       await runCmd("pnpm", ["install", "--frozen-lockfile"], workdir, gitEnv);
@@ -170,9 +187,7 @@ async function executeJob(req) {
     }
 
     const prompt = buildClaudePrompt(req, workdir);
-    console.log(
-      `[factory-sandbox] running claude for issue #${req.issueNumber} (attempt ${req.attempt})`,
-    );
+    logStep("claude_start", req);
     const claudeResult = await runCmd(
       "claude",
       ["-p", prompt, "--dangerously-skip-permissions", "--output-format", "text"],
@@ -180,14 +195,17 @@ async function executeJob(req) {
       gitEnv,
       true,
     );
+    logStep("claude_complete", req, { outputChars: claudeResult.stdout.length });
 
     let prNumber = req.prNumber ?? null;
     let prUrl = null;
 
     if (req.mode === "implement") {
+      logStep("git_push_pr_start", req);
       const prInfo = await ensureCommitPushAndPr(req, workdir, gitEnv, claudeResult.stdout);
       prNumber = prInfo.prNumber;
       prUrl = prInfo.prUrl;
+      logStep("git_push_pr_complete", req, { prNumber, prUrl });
     } else if (req.mode === "attack_premise" && prNumber) {
       await runCmd(
         "gh",

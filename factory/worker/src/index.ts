@@ -44,6 +44,27 @@ function extractIssueNumberFromBranch(branch: string): number | null {
   return match?.[1] ? Number(match[1]) : null;
 }
 
+function logEvent(
+  level: "info" | "warn" | "error",
+  event: string,
+  fields: Record<string, unknown> = {},
+): void {
+  const line = JSON.stringify({
+    ts: new Date().toISOString(),
+    component: "factory-worker",
+    level,
+    event,
+    ...fields,
+  });
+  if (level === "error") {
+    console.error(line);
+  } else if (level === "warn") {
+    console.warn(line);
+  } else {
+    console.log(line);
+  }
+}
+
 async function dispatchSandboxAttempt(
   env: Env,
   workerOrigin: string,
@@ -55,7 +76,22 @@ async function dispatchSandboxAttempt(
   const sandboxId = `issue-${run.issueNumber}-attempt-${run.attempt}-${mode}`;
   const container = getContainer(env.SANDBOX, sandboxId);
 
+  logEvent("info", "sandbox_dispatch_start", {
+    issueNumber: run.issueNumber,
+    attempt: run.attempt,
+    mode,
+    sandboxId,
+    branch: run.branch,
+  });
+
   try {
+    await container.startAndWaitForPorts();
+    logEvent("info", "sandbox_container_ready", {
+      issueNumber: run.issueNumber,
+      attempt: run.attempt,
+      sandboxId,
+    });
+
     const res = await container.fetch("http://container/run", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -78,6 +114,13 @@ async function dispatchSandboxAttempt(
 
     if (!res.ok) {
       const text = await res.text();
+      logEvent("error", "sandbox_dispatch_rejected", {
+        issueNumber: run.issueNumber,
+        attempt: run.attempt,
+        sandboxId,
+        status: res.status,
+        body: text.slice(0, 500),
+      });
       await orchestrator.fetch("http://do/transition", {
         method: "POST",
         body: JSON.stringify({
@@ -87,14 +130,29 @@ async function dispatchSandboxAttempt(
           lastSummary: text.slice(0, 500),
         }),
       });
+    } else {
+      logEvent("info", "sandbox_dispatch_accepted", {
+        issueNumber: run.issueNumber,
+        attempt: run.attempt,
+        sandboxId,
+        status: res.status,
+      });
     }
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logEvent("error", "sandbox_dispatch_error", {
+      issueNumber: run.issueNumber,
+      attempt: run.attempt,
+      sandboxId,
+      error: message,
+    });
     await orchestrator.fetch("http://do/transition", {
       method: "POST",
       body: JSON.stringify({
         issueNumber: run.issueNumber,
         state: "WAITING_HUMAN",
-        note: `Sandbox dispatch error: ${err instanceof Error ? err.message : String(err)}`,
+        note: `Sandbox dispatch error: ${message}`,
+        lastSummary: message.slice(0, 500),
       }),
     });
   }
@@ -176,7 +234,17 @@ export default {
       };
 
       if (started) {
+        logEvent("info", "webhook_issue_started", {
+          issueNumber: run.issueNumber,
+          attempt: run.attempt,
+          branch: run.branch,
+        });
         ctx.waitUntil(dispatchSandboxAttempt(env, url.origin, run, "implement"));
+      } else {
+        logEvent("info", "webhook_issue_already_active", {
+          issueNumber: run.issueNumber,
+          state: run.state,
+        });
       }
 
       return Response.json({ accepted: true, started, run });
@@ -209,6 +277,14 @@ export default {
       };
 
       const orchestrator = getOrchestratorStub(env);
+      logEvent(payload.ok ? "info" : "error", "sandbox_complete_callback", {
+        issueNumber: payload.issueNumber,
+        attempt: payload.attempt,
+        mode: payload.mode,
+        ok: payload.ok,
+        prNumber: payload.prNumber ?? null,
+        error: payload.error ?? null,
+      });
       if (!payload.ok) {
         const res = await orchestrator.fetch("http://do/transition", {
           method: "POST",
@@ -262,6 +338,13 @@ export default {
       const orchestrator = getOrchestratorStub(env);
       const maxRetries = Number(env.MAX_RETRIES || "2");
       const { verdict, reasons, touchedLayers, checks, agentReview } = payload.evidence;
+      logEvent("info", "ci_complete_callback", {
+        issueNumber,
+        prNumber: payload.prNumber,
+        verdict,
+        touchedLayers,
+        reasons,
+      });
 
       // Case A: Autonomous ship succeeded
       if (verdict === "AUTO_MERGE") {
