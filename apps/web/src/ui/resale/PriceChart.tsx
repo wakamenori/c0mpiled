@@ -12,7 +12,6 @@ export interface ChartPoint {
   readonly sampleCount: number;
 }
 
-const RANGE_DAYS: Record<RangeId, number> = { "1W": 7, "1M": 30, "3M": 90, ALL: 180 };
 const W = 900;
 const H = 420;
 const PAD = { top: 36, right: 84, bottom: 30, left: 4 };
@@ -219,13 +218,12 @@ function parseSegment(segmentId: string | undefined) {
   return sku && condition ? { sku, condition } : null;
 }
 
-function localPoints(series: readonly IndexValue[], range: RangeId): ChartPoint[] {
-  const visible = series.slice(-RANGE_DAYS[range]);
-  const skuId = visible[0]?.segmentId.split(":")[0];
+function localPoints(series: readonly IndexValue[]): ChartPoint[] {
+  const skuId = series[0]?.segmentId.split(":")[0];
   const amazon = skuId ? amazonSeries(skuId, "new", "complete") : [];
   let ai = 0;
   let benchmark: number | null = null;
-  return visible.map((v) => {
+  return series.map((v) => {
     while (ai < amazon.length && (amazon[ai]?.date ?? "") <= v.date) {
       benchmark = amazon[ai]?.priceJpy ?? benchmark;
       ai += 1;
@@ -295,7 +293,7 @@ export function PriceHistory({ series, range, onRange }: PriceHistoryProps) {
           ))}
         </div>
       </div>
-      <PriceChart points={apiPoints ?? localPoints(series, range)} />
+      <PriceChart points={apiPoints ?? localPoints(series)} />
     </section>
   );
 }

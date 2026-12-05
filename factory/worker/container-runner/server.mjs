@@ -81,7 +81,7 @@ async function ensureCommitPushAndPr(req, workdir, gitEnv, summary) {
     await runCmd("git", ["commit", "-m", msg], workdir, gitEnv);
   }
 
-  await runCmd("git", ["push", "-u", "origin", req.branch], workdir, gitEnv);
+  await runCmd("git", ["push", "--force-with-lease", "-u", "origin", req.branch], workdir, gitEnv);
 
   // Check if a PR already exists for this branch
   const existing = await runCmd(

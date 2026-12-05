@@ -12,10 +12,10 @@ import { SourceTag } from "./SourceTag.js";
 type Risk = WithRisk<Listing>["risk"];
 
 function RiskBadge({ risk }: { risk: Risk }) {
-  const level = risk?.level ?? "ok";
+  if (!risk) return null;
   return (
-    <span className={`risk risk-${level}`}>
-      {LEVEL_LABEL[level]} {risk?.score ?? 0}
+    <span className={`risk risk-${risk.level}`}>
+      {LEVEL_LABEL[risk.level]} {risk.score}
     </span>
   );
 }
