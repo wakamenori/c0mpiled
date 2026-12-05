@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.vite/
+.wrangler/
+.env
+.env.local
+factory/reports/*.json
+factory/reports/*.md
+!factory/reports/.gitkeep
+.DS_Store

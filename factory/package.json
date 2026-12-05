@@ -1,0 +1,20 @@
+{
+  "name": "@c0mpiled/factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "z3-solver": "^5.5.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "gate:boundaries": "tsx gates/check-boundaries.ts",
+    "gate:prove": "tsx gates/prove-policy.ts",
+    "gate:shadow": "tsx gates/run-shadow.ts",
+    "gate:evaluate": "tsx gates/evaluate-pr.ts"
+  }
+}

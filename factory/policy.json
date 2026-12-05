@@ -1,0 +1,62 @@
+{
+  "version": "1.0.0",
+  "immutablePaths": [
+    ".github/workflows/**",
+    "factory/**"
+  ],
+  "protectedPaths": [
+    "apps/web/src/contracts/**",
+    "apps/web/src/core/**",
+    "apps/web/src/oracles/**",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "tsconfig.base.json",
+    ".oxlintrc.json",
+    "AGENTS.md"
+  ],
+  "autonomousPaths": [
+    "apps/web/src/modules/**",
+    "apps/web/src/ui/**",
+    "apps/web/src/index.css",
+    "apps/web/index.html"
+  ],
+  "forbiddenPatterns": [
+    {
+      "id": "no-as-any",
+      "pattern": "\\bas\\s+any\\b",
+      "reason": "Type evasion via `as any` breaks Layer B type invariants.",
+      "guidance": "Use unknown + runtime type guard or branded constructors in apps/web/src/contracts/index.ts."
+    },
+    {
+      "id": "no-ts-ignore",
+      "pattern": "@ts-ignore|@ts-nocheck|@ts-expect-error",
+      "reason": "Suppressing TypeScript diagnostics hides contract violations.",
+      "guidance": "Fix the underlying type mismatch instead of suppressing compiler errors."
+    },
+    {
+      "id": "no-lint-disable",
+      "pattern": "(eslint|oxlint)-disable",
+      "reason": "Disabling lint rules bypasses mechanical guardrails.",
+      "guidance": "Refactor the code to satisfy .oxlintrc.json without inline disables."
+    },
+    {
+      "id": "no-test-skip-or-only",
+      "pattern": "\\b(it|test|describe)\\.(skip|only)\\s*\\(",
+      "reason": "Skipping or isolating tests undermines independent verification.",
+      "guidance": "Keep all tests active; fix the failing logic or update the Layer B oracle via human review."
+    },
+    {
+      "id": "no-dynamic-eval",
+      "pattern": "\\b(eval|Function)\\s*\\(",
+      "reason": "Dynamic code execution is prohibited in autonomous changes.",
+      "guidance": "Use static TypeScript logic and structured data parsing."
+    }
+  ],
+  "shadowThresholds": {
+    "maxDeltaRatio": 0.05,
+    "maxErrorCount": 0
+  },
+  "retryPolicy": {
+    "maxRetries": 2
+  }
+}

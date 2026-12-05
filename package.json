@@ -1,0 +1,32 @@
+{
+  "name": "c0mpiled",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.4.1",
+  "scripts": {
+    "dev": "pnpm --filter @c0mpiled/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint --config .oxlintrc.json apps factory",
+    "test": "pnpm --filter @c0mpiled/web test",
+    "test:oracles": "pnpm --filter @c0mpiled/web test:oracles",
+    "factory:boundaries": "pnpm --filter @c0mpiled/factory gate:boundaries",
+    "factory:prove": "pnpm --filter @c0mpiled/factory gate:prove",
+    "factory:shadow": "pnpm --filter @c0mpiled/factory gate:shadow",
+    "factory:evaluate": "pnpm --filter @c0mpiled/factory gate:evaluate",
+    "factory:verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm factory:boundaries && pnpm factory:prove && pnpm factory:shadow"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "oxlint": "^1.96.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

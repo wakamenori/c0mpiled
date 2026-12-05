@@ -1,0 +1,32 @@
+name: "Layer C: Autonomous Module / UI Change"
+description: "Add or fix an isolated Layer C module or UI view (eligible for AUTO_MERGE)"
+labels: ["layer:c", "factory:ready"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: "What to build or fix"
+      description: "Describe the target module under apps/web/src/modules/<module-id>/ or apps/web/src/ui/."
+      placeholder: "Fix sample-alpha parsing when input contains ..."
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: "Concrete Input / Output Examples"
+      description: "Provide deterministic examples so the agent and Shadow comparison can verify behavior."
+      value: |
+        | Input | Expected Output |
+        |---|---|
+        | `{ alphaScore: 100 }` | `{ kind: "ok", value: 100 }` |
+        | `{ alphaScore: -5 }` | `{ kind: "rejected" }` |
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: "Constraints (What must NOT change)"
+      value: |
+        - Do NOT modify `factory/**` or `.github/workflows/**` (Immutable).
+        - Do NOT modify `apps/web/src/contracts/**`, `core/**`, or `oracles/**` (Layer B).
+        - Module may only import from `../../contracts/index.js`.

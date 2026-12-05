@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "description": "Fixed golden snapshot inputs & baseline outputs for Shadow Diff verification.",
+  "samples": [
+    {
+      "requestId": "shadow-normal-01",
+      "payload": {
+        "alphaScore": 100,
+        "betaScore": 104
+      },
+      "expectedStatus": "healthy",
+      "expectedValue": 102
+    },
+    {
+      "requestId": "shadow-degraded-02",
+      "payload": {
+        "alphaScore": 250,
+        "betaScore": -10
+      },
+      "expectedStatus": "degraded",
+      "expectedValue": 250
+    },
+    {
+      "requestId": "shadow-circuit-open-03",
+      "payload": {
+        "alphaScore": 0,
+        "betaScore": "corrupted"
+      },
+      "expectedStatus": "circuit_open",
+      "expectedValue": null
+    }
+  ]
+}

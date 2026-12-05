@@ -1,0 +1,28 @@
+name: "Layer B: Core Logic / Contract / Oracle Law Change"
+description: "Change core invariants, contracts, or @tanstack/oracles laws (requires HUMAN_APPROVAL)"
+labels: ["layer:b", "needs-human-approval"]
+body:
+  - type: textarea
+    id: law_change
+    attributes:
+      label: "Law / Invariant Change"
+      description: "Which Law in apps/web/src/oracles/ is being added or updated?"
+      placeholder: "Add law ensuring ..."
+    validations:
+      required: true
+  - type: textarea
+    id: calibration
+    attributes:
+      label: "Calibration Mutant (Proof the Oracle can fail)"
+      description: "Describe a deliberate bug (mutant) that the new/updated Oracle MUST catch."
+      placeholder: "Mutant that skips duplicate check must violate law X."
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: "Expected Shadow Impact"
+      description: "Will this change move baseline outputs in factory/baselines/shadow-baseline.json?"
+      placeholder: "No change expected on existing samples / Expected delta < 5%."
+    validations:
+      required: true

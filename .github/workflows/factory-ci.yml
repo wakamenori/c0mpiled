@@ -1,0 +1,109 @@
+name: Factory Independent Verification CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  verify:
+    name: Independent Gates & Risk Verdict
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.4.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Collect changed files
+        id: diff
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            FILES=$(git diff --name-only "$BASE_SHA...HEAD" | paste -sd "," -)
+          else
+            FILES=""
+          fi
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+
+      - name: Gate — Static QA (typecheck & oxlint)
+        id: static_qa
+        continue-on-error: true
+        run: |
+          pnpm typecheck
+          pnpm lint
+
+      - name: Gate — @tanstack/oracles & Calibration
+        id: oracles
+        continue-on-error: true
+        run: pnpm test:oracles
+
+      - name: Gate — Boundaries, Z3 Formal Proof, Shadow Diff & Evidence Bundle
+        id: evaluate
+        continue-on-error: true
+        run: |
+          STATIC_STATUS=$([ "${{ steps.static_qa.outcome }}" = "success" ] && echo "pass" || echo "fail")
+          ORACLE_STATUS=$([ "${{ steps.oracles.outcome }}" = "success" ] && echo "pass" || echo "fail")
+          pnpm factory:evaluate -- \
+            --files "${{ steps.diff.outputs.files }}" \
+            --static-qa "$STATIC_STATUS" \
+            --oracles "$ORACLE_STATUS"
+
+      - name: Extract Verdict
+        id: verdict
+        run: |
+          VERDICT=$(node -e "const b = JSON.parse(require('fs').readFileSync('factory/reports/evidence-bundle.json','utf8')); console.log(b.verdict);")
+          echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+
+      - name: Post Evidence Bundle to PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" \
+            --body-file factory/reports/evidence-bundle.md
+
+      - name: Apply Verdict Action (BLOCKED / HUMAN_APPROVAL / AUTO_MERGE)
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERDICT="${{ steps.verdict.outputs.verdict }}"
+          PR_NUM="${{ github.event.pull_request.number }}"
+
+          if [ "$VERDICT" = "BLOCKED" ]; then
+            gh label create "factory:blocked" --color "D93F0B" --force || true
+            gh pr edit "$PR_NUM" --add-label "factory:blocked"
+            echo "Verdict is BLOCKED. Failing CI."
+            exit 1
+          elif [ "$VERDICT" = "HUMAN_APPROVAL" ]; then
+            gh label create "needs-human-approval" --color "FBCA04" --force || true
+            gh pr edit "$PR_NUM" --add-label "needs-human-approval"
+            echo "Verdict is HUMAN_APPROVAL. Holding for human review of Evidence Bundle."
+          elif [ "$VERDICT" = "AUTO_MERGE" ]; then
+            gh label create "factory:auto-merge-ready" --color "0E8A16" --force || true
+            gh pr edit "$PR_NUM" --add-label "factory:auto-merge-ready"
+            gh pr merge "$PR_NUM" --squash --auto || echo "Auto-merge skipped (enable repo auto-merge or branch protection if desired)."
+          fi
+
+      - name: Fail workflow when BLOCKED (non-PR dispatch)
+        if: github.event_name != 'pull_request' && steps.verdict.outputs.verdict == 'BLOCKED'
+        run: exit 1
