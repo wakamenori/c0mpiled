@@ -1,316 +1,249 @@
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
-  AS_OF,
-  LEVEL_LABEL,
-  MIN_SAMPLES,
-  OUTLIER_BAND,
-  SKUS,
-  activeListings,
-  amazonSeries,
-  priceBand,
-  quote,
-  recentTransactions,
-  sourceComparison,
-  sourceName,
-  tableCounts,
-  type Condition,
-  type PackagingFilter,
-  type PriceBand,
-  type SourceId,
-} from "./gpu/market.js";
-import { PriceChart } from "./gpu/PriceChart.js";
-import { jpy, pct, trendClass } from "./gpu/format.js";
+  asGpuModelId,
+  buildMarketSnapshot,
+  DEFAULT_GPU_MODELS,
+  registeredParsers,
+  type GpuModelId,
+  type MarketSnapshot,
+} from "@c0mpiled/domain";
+import { apiClient } from "../lib/api.js";
+import { ResaleApp } from "./resale/ResaleApp.js";
 
-interface SegmentDef {
-  readonly id: string;
-  readonly label: string;
-  readonly condition: Condition;
-  readonly packaging: PackagingFilter;
-}
+const PREVIEW_HTML_BY_SITE: Record<string, string> = {
+  ebay: `
+    <article class="ebay-item" data-id="eb-preview-1">
+      <h3 class="ebay-title">NVIDIA RTX 4090 Founders Edition 24GB</h3>
+      <span class="ebay-price-usd">$1,720</span>
+      <span class="ebay-shipping-usd">$30</span>
+      <span class="ebay-seller-rating">99.4%</span>
+      <span class="ebay-seller-reviews">420</span>
+      <span class="ebay-condition">Pre-Owned</span>
+    </article>
+    <article class="ebay-item" data-id="eb-preview-box">
+      <h3 class="ebay-title">RTX 4090 Empty Box Only</h3>
+      <span class="ebay-price-usd">$95</span>
+      <span class="ebay-shipping-usd">$15</span>
+      <span class="ebay-seller-rating">99.0%</span>
+      <span class="ebay-seller-reviews">90</span>
+      <span class="ebay-condition">Used</span>
+    </article>
+  `,
+  mercari: `
+    <li class="mercari-card" data-item-id="mc-preview-1">
+      <span class="mercari-title">RTX 4090 24GB 美品</span>
+      <span class="mercari-price-jpy">¥305,000</span>
+      <span class="mercari-seller-rating">99.2%</span>
+      <span class="mercari-seller-reviews">140</span>
+      <span class="mercari-condition">目立った傷や汚れなし</span>
+    </li>
+    <li class="mercari-card" data-item-id="mc-preview-deal">
+      <span class="mercari-title">MSI RTX 4090 Gaming X Trio</span>
+      <span class="mercari-price-jpy">¥255,000</span>
+      <span class="mercari-seller-rating">98.5%</span>
+      <span class="mercari-seller-reviews">88</span>
+      <span class="mercari-condition">目立った傷や汚れなし</span>
+    </li>
+    <li class="mercari-card" data-item-id="mc-preview-scam">
+      <span class="mercari-title">RTX 4090 新品 即購入OK</span>
+      <span class="mercari-price-jpy">¥110,000</span>
+      <span class="mercari-seller-rating">62.0%</span>
+      <span class="mercari-seller-reviews">1</span>
+      <span class="mercari-condition">新品・未使用</span>
+    </li>
+  `,
+};
 
-const SEGMENTS: readonly SegmentDef[] = [
-  { id: "new", label: "新品", condition: "new", packaging: "any" },
-  { id: "used-complete", label: "中古・付属品あり", condition: "used", packaging: "complete" },
-  { id: "used-loose", label: "中古・付属品なし", condition: "used", packaging: "loose" },
-  { id: "junk", label: "ジャンク", condition: "junk", packaging: "any" },
-];
-
-const RANGES = [
-  { id: "1W", days: 7 },
-  { id: "1M", days: 30 },
-  { id: "3M", days: 90 },
-  { id: "ALL", days: Number.POSITIVE_INFINITY },
-] as const;
-type RangeId = (typeof RANGES)[number]["id"];
-
-// Optional deep link for demos: ?gpu=h100&seg=junk&range=ALL&check=230000
-const params = new URLSearchParams(window.location.search);
-const INITIAL_SKU = SKUS.find((s) => s.id === params.get("gpu"))?.id ?? "rtx4090";
-const INITIAL_SEG = SEGMENTS.find((s) => s.id === params.get("seg"))?.id ?? "used-complete";
-const INITIAL_RANGE = RANGES.find((r) => r.id === params.get("range"))?.id ?? "3M";
-const INITIAL_CHECK = params.get("check") ?? "";
-
-type Verdict = "cheap" | "fair" | "high";
-const VERDICT_LABEL: Record<Verdict, string> = { cheap: "安い", fair: "妥当", high: "高い" };
-
-function verdictFor(price: number, band: PriceBand): Verdict {
-  if (price < band.low) return "cheap";
-  if (price > band.high) return "high";
-  return "fair";
-}
-
-function signedYen(v: number): string {
-  return v >= 0 ? `+${jpy(v)}` : `−${jpy(-v)}`;
-}
-
-function SourceTag({ id }: { id: SourceId }) {
-  return <span className="src">{sourceName(id)}</span>;
-}
-
-function RiskBadge({ risk }: { risk: { score: number; level: "ok" | "caution" | "danger" } | undefined }) {
-  if (!risk) return null;
-  return (
-    <span className={`risk risk-${risk.level}`}>
-      {LEVEL_LABEL[risk.level]} {risk.score}
-    </span>
+function buildLocalPreviewSnapshot(gpuModelId: GpuModelId): MarketSnapshot {
+  const raw = registeredParsers.flatMap((parser) =>
+    parser.parse({
+      siteId: parser.siteId,
+      gpuModelId,
+      url: parser.siteId === "ebay" ? "https://www.ebay.com" : "https://jp.mercari.com",
+      html: PREVIEW_HTML_BY_SITE[parser.siteId] ?? "",
+      fetchedAt: Date.now(),
+    }),
   );
+  return buildMarketSnapshot(gpuModelId, raw, [295_000, 300_000]);
 }
 
-function BandBar({ band, check }: { band: PriceBand; check: number | null }) {
-  // Scale a little beyond min/max so markers never sit on the edge.
-  const pad = Math.max(1, (band.max - band.min) * 0.08);
-  const lo = band.min - pad;
-  const hi = band.max + pad;
-  // Prices outside the observed range are pinned to the ends of the bar.
-  const at = (v: number) => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
-  const pos = (v: number) => `${at(v).toFixed(2)}%`;
-  return (
-    <div className="band">
-      <div className="band-track">
-        <div className="band-zone cheap" style={{ left: 0, width: pos(band.low) }} />
-        <div className="band-zone fair" style={{ left: pos(band.low), width: `${(at(band.high) - at(band.low)).toFixed(2)}%` }} />
-        <div className="band-zone high" style={{ left: pos(band.high), right: 0 }} />
-        <div className="band-median" style={{ left: pos(band.median) }} />
-        {check !== null ? <div className="band-check" style={{ left: pos(check) }} /> : null}
-      </div>
-      <div className="band-labels">
-        <span style={{ left: pos(band.low) }}>{jpy(band.low)}</span>
-        <span style={{ left: pos(band.high) }}>{jpy(band.high)}</span>
-      </div>
-      <div className="band-zones">
-        <span>安い</span>
-        <span>妥当（成約の中央50%）</span>
-        <span>高い</span>
-      </div>
-    </div>
+function formatYen(value: number | null): string {
+  if (value === null) return "—";
+  return `¥${Math.round(value).toLocaleString("ja-JP")}`;
+}
+
+function MarketApp() {
+  const [selectedGpu, setSelectedGpu] = useState<GpuModelId>(asGpuModelId("rtx-4090"));
+  const [snapshot, setSnapshot] = useState<MarketSnapshot>(() =>
+    buildLocalPreviewSnapshot(asGpuModelId("rtx-4090")),
   );
-}
+  const [dataSource, setDataSource] = useState<"api" | "local-preview">("local-preview");
+  const [syncing, setSyncing] = useState(false);
 
-export function App() {
-  const [skuId, setSkuId] = useState<string>(INITIAL_SKU);
-  const [segId, setSegId] = useState<string>(INITIAL_SEG);
-  const [range, setRange] = useState<RangeId>(INITIAL_RANGE);
-  const [checkText, setCheckText] = useState<string>(INITIAL_CHECK);
-  const sku = SKUS.find((s) => s.id === skuId);
-  const seg = SEGMENTS.find((s) => s.id === segId) ?? SEGMENTS[1] ?? SEGMENTS[0];
-  if (!seg) return null;
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.api.market.snapshot
+      .$get({ query: { gpuModelId: selectedGpu } })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as { snapshot: MarketSnapshot };
+      })
+      .then((json) => {
+        if (cancelled) return;
+        if (json.snapshot.evaluatedListings.length > 0) {
+          setSnapshot(json.snapshot);
+          setDataSource("api");
+          return;
+        }
+        setSnapshot(buildLocalPreviewSnapshot(selectedGpu));
+        setDataSource("local-preview");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSnapshot(buildLocalPreviewSnapshot(selectedGpu));
+        setDataSource("local-preview");
+      });
 
-  const q = quote(skuId, seg.condition, seg.packaging);
-  const band = priceBand(skuId, seg.condition, seg.packaging);
-  const days = RANGES.find((r) => r.id === range)?.days ?? 90;
-  const visible = Number.isFinite(days) ? q.series.slice(-days) : q.series;
-  const threeMonthsAgo = q.series[q.series.length - 91]?.valueJpy;
-  const change3m = threeMonthsAgo ? (q.value / threeMonthsAgo - 1) * 100 : 0;
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedGpu]);
 
-  const amazonRef = amazonSeries(skuId, "new", "complete");
-  const amazonNew = amazonRef[amazonRef.length - 1]?.priceJpy ?? null;
-  const vsNew = amazonNew === null ? null : (q.value / amazonNew - 1) * 100;
-
-  const checkDigits = checkText.replace(/[^0-9]/g, "");
-  const check = checkDigits === "" ? null : Number(checkDigits);
-  const verdict = check === null || band.count === 0 ? null : verdictFor(check, band);
-
-  const listings = activeListings(skuId, seg.condition, seg.packaging);
-  // Latest 8 deals, plus any deal in the index window that was excluded as "danger".
-  const recent = recentTransactions(skuId, seg.condition, seg.packaging, 80);
-  const windowStart = q.series[q.series.length - 7]?.date ?? AS_OF;
-  const sales = recent.filter((t, i) => i < 8 || (t.risk?.level === "danger" && t.closedAt >= windowStart));
-  const dangerActive = listings.filter((l) => l.risk?.level === "danger").length;
-  const bySource = sourceComparison(skuId, seg.condition, seg.packaging);
-  const name = sku?.name ?? skuId;
+  const handleIngest = async () => {
+    setSyncing(true);
+    try {
+      const res = await apiClient.api.market.ingest.$post({
+        json: { gpuModelId: selectedGpu },
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { snapshot: MarketSnapshot };
+        setSnapshot(json.snapshot);
+        setDataSource("api");
+      }
+    } catch {
+      setSnapshot(buildLocalPreviewSnapshot(selectedGpu));
+      setDataSource("local-preview");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <main className="page">
-      <header className="top">
-        <span className="brand">GPU 中古相場</span>
-        <span className="sample">SAMPLE DATA・出品・成約・価格はすべて架空のサンプルです・{AS_OF} 時点</span>
+      <header className="header">
+        <h1>c0mpiled — GPU Market &amp; Software Factory</h1>
+        <span className="badge">
+          {dataSource === "api" ? "Connected: Hono API + D1" : "Local Domain Preview"}
+        </span>
       </header>
 
-      <nav className="chips" aria-label="GPU">
-        {SKUS.map((g) => (
-          <button key={g.id} className={g.id === skuId ? "chip on" : "chip"} onClick={() => setSkuId(g.id)}>
-            {g.name}
-          </button>
-        ))}
-      </nav>
-      <nav className="chips sub" aria-label="状態・付属品">
-        {SEGMENTS.map((s) => (
-          <button key={s.id} className={s.id === seg.id ? "chip on" : "chip"} onClick={() => setSegId(s.id)}>
-            {s.label}
-          </button>
-        ))}
-      </nav>
-
-      <section className="hero">
-        <h1>
-          {name} {seg.label}の相場
-          {q.provisional ? <span className="prov">参考値</span> : null}
-        </h1>
-        <div className="price">
-          {jpy(q.value)}
-          <span className="unit">/枚</span>
-        </div>
-        <p className="facts">
-          前日比 <b className={trendClass(q.changePct)}>{pct(q.changePct, 2)}</b>
-          <span className="dot">・</span>3か月 <b className={trendClass(change3m)}>{pct(change3m, 1)}</b>
-          {vsNew !== null && amazonNew !== null ? (
-            <>
-              <span className="dot">・</span>新品比 <b>{pct(vsNew, 0)}</b>（Amazon 新品 {jpy(amazonNew)}）
-            </>
-          ) : null}
-          <span className="dot">・</span>直近7日の成約 {q.sampleCount}件の中央値
-        </p>
-
-        {band.count > 0 ? (
-          <div className="checker">
-            <BandBar band={band} check={check} />
-            <label className="check-input">
-              <span>この価格は？</span>
-              <span className="yen">¥</span>
-              <input
-                inputMode="numeric"
-                placeholder={String(band.median)}
-                value={checkText}
-                onChange={(e) => setCheckText(e.target.value)}
-                aria-label="価格を入力"
-              />
-              {verdict !== null && check !== null ? (
-                <span className={`verdict ${verdict}`}>
-                  {VERDICT_LABEL[verdict]}
-                  <small>相場との差 {signedYen(check - q.value)}</small>
-                </span>
-              ) : (
-                <small className="hint">金額を入れると、安い・妥当・高いを判定します</small>
-              )}
-            </label>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="chart-block">
-        <div className="block-head">
-          <h2>相場の推移</h2>
-          <div className="tabs">
-            {RANGES.map((r) => (
-              <button key={r.id} className={r.id === range ? "on" : ""} onClick={() => setRange(r.id)}>
-                {r.id}
+      <section className="card card-spaced">
+        <div className="toolbar">
+          <div className="tab-group">
+            {DEFAULT_GPU_MODELS.map((model) => (
+              <button
+                key={model.id}
+                type="button"
+                onClick={() => setSelectedGpu(model.id)}
+                className={`badge btn ${selectedGpu === model.id ? "btn-active" : ""}`}
+              >
+                {model.displayName}
               </button>
             ))}
           </div>
-        </div>
-        <PriceChart points={visible.map((v) => ({ date: v.date, value: v.valueJpy, sampleCount: v.sampleCount }))} />
-      </section>
 
-      <section className="lists">
-        <div>
-          <div className="block-head">
-            <h2>最近の成約</h2>
-            <span className="muted">危険と判定して相場から除外 {q.riskExcludedCount}件（直近7日）</span>
-          </div>
-          <ul className="items">
-            {sales.map((t) => {
-              const risky = t.risk?.level === "danger";
-              const outlier = !risky && Math.abs(t.priceJpy / q.value - 1) >= OUTLIER_BAND;
-              return (
-                <li key={t.id} className={risky ? "danger" : outlier ? "outlier" : ""}>
-                  <div className="item-main">
-                    <span className="item-title">{t.title}</span>
-                    <span className="item-meta">
-                      <SourceTag id={t.sourceId} />・{t.sourceId === "mercari" ? "売り切れ" : "落札"} {t.closedAt.slice(5).replace("-", "/")}
-                      {outlier ? "・外れ値のため除外" : ""}
-                      {risky ? "・相場から除外" : ""}
-                    </span>
-                    {t.risk && t.risk.level !== "ok" ? <span className="item-reason">{t.risk.reason}</span> : null}
-                  </div>
-                  <RiskBadge risk={t.risk} />
-                  <span className="item-price">{jpy(t.priceJpy)}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <button
+            type="button"
+            onClick={() => void handleIngest()}
+            disabled={syncing}
+            className="badge btn"
+          >
+            {syncing ? "Ingesting..." : "Run Ingest (eBay + Mercari)"}
+          </button>
         </div>
-        <div>
-          <div className="block-head">
-            <h2>出品中</h2>
-            <span className="muted">
-              {listings.length}件・うち危険 {dangerActive}件
-            </span>
+
+        <div className="status-row">
+          <div className="metric">
+            <div className="metric-label">Market Status</div>
+            <div className="metric-value">{snapshot.status}</div>
           </div>
-          <ul className="items">
-            {listings.map((l) => {
-              const auction = l.sourceId === "yahoo_auctions";
-              const risky = l.risk?.level === "danger";
-              const gap = q.value - l.priceJpy;
-              const cheap = !auction && gap > 0 && (l.risk?.level ?? "ok") === "ok";
-              return (
-                <li key={l.id} className={risky ? "danger" : ""}>
-                  <div className="item-main">
-                    <span className="item-title">{l.title}</span>
-                    <span className="item-meta">
-                      <SourceTag id={l.sourceId} />
-                      {auction ? "・入札中の現在価格" : l.sourceId === "amazon" ? "・出品価格" : "・即決価格"}
-                    </span>
-                    {cheap ? <span className="item-cheap">相場より {jpy(gap)} 安い</span> : null}
-                    {l.risk && l.risk.level !== "ok" ? <span className="item-reason">{l.risk.reason}</span> : null}
-                  </div>
-                  <RiskBadge risk={l.risk} />
-                  <span className="item-price">{jpy(l.priceJpy)}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="metric">
+            <div className="metric-label">Market Median</div>
+            <div className="metric-value">{formatYen(snapshot.medianPriceJpy)}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">Moving Avg</div>
+            <div className="metric-value">{formatYen(snapshot.movingAvgPriceJpy)}</div>
+          </div>
+          <div className="metric">
+            <div className="metric-label">Credible Samples</div>
+            <div className="metric-value">{snapshot.sampleCount}</div>
+          </div>
         </div>
       </section>
 
-      <section className="sources">
-        <h2>出品先ごとの比較</h2>
-        <div className="source-grid">
-          {bySource.map((s) => (
-            <div key={s.source.id}>
-              <SourceTag id={s.source.id} />
-              <span className="source-price">{s.priceJpy === null ? "—" : jpy(s.priceJpy)}</span>
-              <span className="muted">
-                {s.label}
-                {s.source.id === "amazon" ? "（参考・相場に含めない）" : `・${s.sampleCount}件`}
-                {s.priceJpy !== null ? `・相場との差 ${signedYen(s.priceJpy - q.value)}` : ""}
-              </span>
+      <section className="card">
+        <h2>Evaluated Listings (Fraud Shield &amp; Buy Signals)</h2>
+        <div className="listing-list">
+          {snapshot.evaluatedListings.map((item) => (
+            <div key={item.listing.listingId} className="metric listing-row">
+              <div>
+                <div className="listing-title">
+                  [{item.verdict}] {item.listing.title}
+                </div>
+                <div className="mono listing-meta">
+                  {item.listing.siteId} · Trust {item.listing.trustScore}/100 ·{" "}
+                  {item.reasons.join(" ")}
+                </div>
+              </div>
+              <div className="listing-price">
+                <div className="listing-price-main">{formatYen(item.listing.totalPriceJpy)}</div>
+                <div className="mono listing-meta">
+                  Spread {item.spreadJpy >= 0 ? "+" : ""}
+                  {formatYen(item.spreadJpy)}
+                </div>
+              </div>
             </div>
           ))}
         </div>
       </section>
-
-      <footer className="foot">
-        <p>
-          相場＝メルカリ売り切れ・ヤフオク落札の直近7日の中央値。中央値から±{OUTLIER_BAND * 100}%以上は外れ値として除外し、成約
-          {MIN_SAMPLES}件未満は参考値。Amazon の新品価格は「新品比」にだけ使う。危険度は価格・出品者の実績・出品の仕方・画像・説明文の
-          5つのサインから0〜100点で出し、61点以上（危険）は相場の計算から除外。相場の幅は除外後の成約の下位25%〜上位25%。
-        </p>
-        <p className="schema">
-          {tableCounts()
-            .map((t) => `${t.table} ${t.rows.toLocaleString("en-US")}`)
-            .join(" · ")}
-        </p>
-      </footer>
     </main>
+  );
+}
+
+// Hash routing keeps the market screen at "/" (default entry) and adds the
+// resale price index dashboard at "#/resale" without touching the server.
+const RESALE_HASH = "#/resale";
+
+function subscribeHash(onChange: () => void): () => void {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+function readHash(): string {
+  return window.location.hash;
+}
+
+export function App() {
+  const hash = useSyncExternalStore(subscribeHash, readHash);
+  const onResale = hash === RESALE_HASH;
+  return (
+    <>
+      {onResale ? (
+        <div className="resale">
+          <ResaleApp />
+        </div>
+      ) : (
+        <MarketApp />
+      )}
+      <nav className="screen-switch" aria-label="画面の切り替え">
+        <a href="#/" className={onResale ? "" : "on"}>
+          GPU Market
+        </a>
+        <a href={RESALE_HASH} className={onResale ? "on" : ""}>
+          GPU 中古相場
+        </a>
+      </nav>
+    </>
   );
 }

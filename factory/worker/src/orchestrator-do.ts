@@ -1,10 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import type {
-  Env,
-  FactoryRunRecord,
-  KpiSnapshot,
-  RunState,
-} from "./types.js";
+import type { Env, FactoryRunRecord, KpiSnapshot, RunState } from "./types.js";
 
 export class FactoryOrchestrator extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
@@ -52,9 +47,7 @@ export class FactoryOrchestrator extends DurableObject<Env> {
     const totalRuns = runs.length;
     const shipped = runs.filter((r) => r.state === "SHIPPED");
     const firstPassShipped = shipped.filter((r) => r.attempt === 1);
-    const humanApprovalCount = runs.filter(
-      (r) => r.state === "WAITING_HUMAN",
-    ).length;
+    const humanApprovalCount = runs.filter((r) => r.state === "WAITING_HUMAN").length;
     const blockedCount = runs.filter((r) => r.state === "BLOCKED").length;
     const totalAttempts = runs.reduce((sum, r) => sum + r.attempt, 0);
 
@@ -64,14 +57,9 @@ export class FactoryOrchestrator extends DurableObject<Env> {
       firstPassShippedCount: firstPassShipped.length,
       humanApprovalCount,
       blockedCount,
-      touchlessShipRate:
-        totalRuns > 0 ? Number((shipped.length / totalRuns).toFixed(4)) : 0,
-      firstPassYield:
-        totalRuns > 0
-          ? Number((firstPassShipped.length / totalRuns).toFixed(4))
-          : 0,
-      avgAttempts:
-        totalRuns > 0 ? Number((totalAttempts / totalRuns).toFixed(2)) : 0,
+      touchlessShipRate: totalRuns > 0 ? Number((shipped.length / totalRuns).toFixed(4)) : 0,
+      firstPassYield: totalRuns > 0 ? Number((firstPassShipped.length / totalRuns).toFixed(4)) : 0,
+      avgAttempts: totalRuns > 0 ? Number((totalAttempts / totalRuns).toFixed(2)) : 0,
     };
   }
 
@@ -95,10 +83,7 @@ export class FactoryOrchestrator extends DurableObject<Env> {
       const existing = this.getRun(body.issueNumber);
 
       // Idempotent start: do not spawn duplicate concurrent runs for the same active issue
-      if (
-        existing &&
-        (existing.state === "IMPLEMENTING" || existing.state === "VERIFYING")
-      ) {
+      if (existing && (existing.state === "IMPLEMENTING" || existing.state === "VERIFYING")) {
         return Response.json({ started: false, run: existing });
       }
 
@@ -153,10 +138,7 @@ export class FactoryOrchestrator extends DurableObject<Env> {
         lastVerdict: body.lastVerdict ?? existing.lastVerdict,
         lastSummary: body.lastSummary ?? existing.lastSummary,
         updatedAt: now,
-        timeline: [
-          ...existing.timeline,
-          { at: now, state: body.state, note: body.note },
-        ],
+        timeline: [...existing.timeline, { at: now, state: body.state, note: body.note }],
       };
       this.saveRun(updated);
       return Response.json({ run: updated });

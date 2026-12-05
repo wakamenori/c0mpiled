@@ -11,10 +11,7 @@ import type {
 } from "./types.js";
 
 interface SeatSpec {
-  readonly id:
-    | "simplicity-unslop"
-    | "adversarial-spec"
-    | "blast-radius-boundary";
+  readonly id: "simplicity-unslop" | "adversarial-spec" | "blast-radius-boundary";
   readonly title: string;
   readonly pstackSkills: readonly string[];
   readonly fallbackRubric: string;
@@ -58,10 +55,9 @@ const REVIEW_SEATS: readonly SeatSpec[] = [
 ];
 
 function resolvePstackRoot(): string | null {
-  const candidates = [
-    process.env["PSTACK_ROOT"],
-    resolve(homedir(), ".gemini/pstack"),
-  ].filter((p): p is string => Boolean(p));
+  const candidates = [process.env["PSTACK_ROOT"], resolve(homedir(), ".gemini/pstack")].filter(
+    (p): p is string => Boolean(p),
+  );
 
   for (const candidate of candidates) {
     if (existsSync(resolve(candidate, "skills/poteto-mode/SKILL.md"))) {
@@ -155,8 +151,7 @@ function normalizeSeatResult(
       provider,
       loadedPstackSkills,
       verdict: "approve",
-      summary:
-        "Reviewer returned non-JSON output; treated as non-blocking info.",
+      summary: "Reviewer returned non-JSON output; treated as non-blocking info.",
       findings: [],
     };
   }
@@ -166,14 +161,11 @@ function normalizeSeatResult(
     const file = (f.file ?? "").trim();
     const evidence = (f.evidence ?? "").trim();
     const rawSeverity =
-      f.severity === "critical" ||
-      f.severity === "warning" ||
-      f.severity === "info"
+      f.severity === "critical" || f.severity === "warning" || f.severity === "info"
         ? f.severity
         : "info";
 
-    const severity =
-      rawSeverity === "critical" && (!file || !evidence) ? "info" : rawSeverity;
+    const severity = rawSeverity === "critical" && (!file || !evidence) ? "info" : rawSeverity;
 
     return {
       severity,
@@ -196,8 +188,7 @@ function normalizeSeatResult(
 }
 
 async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
-  const model =
-    process.env["FACTORY_REVIEW_ANTHROPIC_MODEL"] ?? "claude-sonnet-4-20250514";
+  const model = process.env["FACTORY_REVIEW_ANTHROPIC_MODEL"] ?? "claude-sonnet-4-20250514";
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -224,8 +215,7 @@ async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
 }
 
 async function callGemini(apiKey: string, prompt: string): Promise<string> {
-  const model =
-    process.env["FACTORY_REVIEW_GEMINI_MODEL"] ?? "gemini-2.5-flash";
+  const model = process.env["FACTORY_REVIEW_GEMINI_MODEL"] ?? "gemini-2.5-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",
@@ -272,10 +262,7 @@ export async function runAgentReviewPanel(options?: {
   const pstackRoot = resolvePstackRoot();
 
   if (options?.mockCritical) {
-    const { loadedNames } = loadPstackSkills(
-      pstackRoot,
-      REVIEW_SEATS[1]?.pstackSkills ?? [],
-    );
+    const { loadedNames } = loadPstackSkills(pstackRoot, REVIEW_SEATS[1]?.pstackSkills ?? []);
     const seat: AgentReviewSeatResult = {
       seat: "adversarial-spec",
       provider: "mock",
@@ -354,16 +341,8 @@ export async function runAgentReviewPanel(options?: {
 
   const seats = await Promise.all(
     REVIEW_SEATS.map(async (seat, idx): Promise<AgentReviewSeatResult> => {
-      const { loadedNames, combinedText } = loadPstackSkills(
-        pstackRoot,
-        seat.pstackSkills,
-      );
-      const prompt = buildPrompt(
-        seat,
-        combinedText,
-        diff,
-        options?.contextText ?? "",
-      );
+      const { loadedNames, combinedText } = loadPstackSkills(pstackRoot, seat.pstackSkills);
+      const prompt = buildPrompt(seat, combinedText, diff, options?.contextText ?? "");
       const useGemini = Boolean(geminiKey) && (!anthropicKey || idx % 2 === 1);
 
       try {
@@ -392,10 +371,7 @@ export async function runAgentReviewPanel(options?: {
   const criticalFindings = seats.flatMap((s) =>
     s.findings
       .filter((f) => f.severity === "critical")
-      .map(
-        (f) =>
-          `[${s.seat}/${s.provider}] ${f.file} (${f.principle}): ${f.evidence}`,
-      ),
+      .map((f) => `[${s.seat}/${s.provider}] ${f.file} (${f.principle}): ${f.evidence}`),
   );
 
   const passed = criticalFindings.length === 0;

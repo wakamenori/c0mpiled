@@ -1,11 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type {
-  FactoryPolicy,
-  RiskLayer,
-  Verdict,
-  VerdictInput,
-} from "./types.js";
+import type { FactoryPolicy, RiskLayer, Verdict, VerdictInput } from "./types.js";
 
 export function repoRoot(): string {
   return resolve(import.meta.dirname, "../..");
@@ -31,10 +26,7 @@ export function matchGlob(filePath: string, pattern: string): boolean {
   return new RegExp(`^${escaped}$`).test(normalized);
 }
 
-export function classifyFileLayer(
-  filePath: string,
-  policy: FactoryPolicy,
-): RiskLayer {
+export function classifyFileLayer(filePath: string, policy: FactoryPolicy): RiskLayer {
   if (policy.immutablePaths.some((p) => matchGlob(filePath, p))) {
     return "IMMUTABLE";
   }
@@ -57,9 +49,7 @@ export function decideVerdict(input: VerdictInput): {
 } {
   const blockReasons: string[] = [];
   if (input.touchedImmutable) {
-    blockReasons.push(
-      "Immutable factory/CI paths were modified (tampering is blocked).",
-    );
+    blockReasons.push("Immutable factory/CI paths were modified (tampering is blocked).");
   }
   if (!input.boundaryPassed) {
     blockReasons.push("Boundary or anti-cheating guardrail check failed.");
@@ -74,9 +64,7 @@ export function decideVerdict(input: VerdictInput): {
     blockReasons.push("Z3 formal policy proof failed.");
   }
   if (!input.empiricalPassed) {
-    blockReasons.push(
-      "Empirical verification (build / real browser / adversarial probe) failed.",
-    );
+    blockReasons.push("Empirical verification (build / real browser / adversarial probe) failed.");
   }
 
   if (blockReasons.length > 0) {
@@ -90,9 +78,7 @@ export function decideVerdict(input: VerdictInput): {
     );
   }
   if (input.touchedUnknown) {
-    humanReasons.push(
-      "Unclassified file paths outside Layer C autonomousPaths were modified.",
-    );
+    humanReasons.push("Unclassified file paths outside Layer C autonomousPaths were modified.");
   }
   if (!input.shadowWithinThreshold) {
     humanReasons.push("Shadow comparison delta exceeded policy threshold.");
@@ -103,9 +89,7 @@ export function decideVerdict(input: VerdictInput): {
     );
   }
   if (!input.hasChangedFiles) {
-    humanReasons.push(
-      "No changed files detected (manual confirmation required).",
-    );
+    humanReasons.push("No changed files detected (manual confirmation required).");
   }
 
   if (humanReasons.length > 0) {

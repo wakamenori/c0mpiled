@@ -9,7 +9,7 @@ export type RunState =
   | "SHIPPED"
   | "BLOCKED";
 
-export interface TimelineEvent {
+interface TimelineEvent {
   readonly at: string;
   readonly state: RunState;
   readonly note: string;
@@ -30,7 +30,7 @@ export interface FactoryRunRecord {
   readonly timeline: readonly TimelineEvent[];
 }
 
-export interface CiEvidenceSummary {
+interface CiEvidenceSummary {
   readonly verdict: "BLOCKED" | "HUMAN_APPROVAL" | "AUTO_MERGE";
   readonly reasons: readonly string[];
   readonly touchedLayers: readonly string[];

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [".pstack-repo/**"],
+  "workspaces": {
+    ".": {
+      "ignoreDependencies": ["tsx", "vitest"]
+    },
+    "apps/domain": {
+      "entry": ["src/oracles/*.test.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/api": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/web": {
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "factory": {
+      "entry": ["gates/*.ts", "gates/*.test.ts"],
+      "project": ["gates/**/*.ts"]
+    },
+    "factory/worker": {
+      "entry": ["container-runner/server.mjs"],
+      "project": ["src/**/*.ts", "container-runner/**/*.mjs"]
+    }
+  }
+}

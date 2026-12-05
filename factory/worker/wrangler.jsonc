@@ -9,29 +9,29 @@
       "class_name": "SandboxContainer",
       "image": "./Dockerfile",
       "instance_type": "standard-1",
-      "max_instances": 4
-    }
+      "max_instances": 4,
+    },
   ],
   "durable_objects": {
     "bindings": [
       {
         "class_name": "SandboxContainer",
-        "name": "SANDBOX"
+        "name": "SANDBOX",
       },
       {
         "class_name": "FactoryOrchestrator",
-        "name": "ORCHESTRATOR"
-      }
-    ]
+        "name": "ORCHESTRATOR",
+      },
+    ],
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["SandboxContainer", "FactoryOrchestrator"]
-    }
+      "new_sqlite_classes": ["SandboxContainer", "FactoryOrchestrator"],
+    },
   ],
   "vars": {
     "GITHUB_REPO": "wakamenori/c0mpiled",
-    "MAX_RETRIES": "2"
-  }
+    "MAX_RETRIES": "2",
+  },
 }

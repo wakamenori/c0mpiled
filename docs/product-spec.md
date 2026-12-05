@@ -44,7 +44,7 @@
 - listing_risk_scores：出品ごとの危険度（スコア、判定、理由、ルールの版）
 - index_values：日ごとの指数（区分、日付、中央値、件数 sample_count、除外した外れ値の件数、危険として除外した件数、参考値かどうか）。成約が0件の日は前日の値を引き継ぐ
 
-型の定義は `apps/web/src/modules/gpu-index/schema.ts`、サンプルデータの生成と集計は `apps/web/src/modules/gpu-index/sample-data.ts`。
+型の定義は `apps/web/src/ui/resale/schema.ts`、サンプルデータの生成と集計は `apps/web/src/ui/resale/sample-data.ts`。画面は `#/resale`（`/` は GPU Market 画面）。
 
 ## API（未実装。デモは画面の中でサンプルデータから直接計算している）
 - GET /api/index?sku=rtx4090&condition=used&accessories=true&range=3M：指数の推移
@@ -71,7 +71,7 @@
   - 説明文（上限30点）：LINE・振込・直接取引などサイト外への誘導 25点、ほかの出品者と同じ文面 15点
 - 判定：0〜30 は「問題なし」、31〜60 は「注意」、61 以上は「危険」。危険な出品は指数に入れない（成約・出品先ごとの比較の両方から外す）。「注意」の出品には「相場より ¥x 安い」の強調を付けない
 - 画面：出品の比較表（出品中・最近の成約）に、危険度のバッジ（例「危険 100」）と、注意・危険なら理由を1行で出す（例：「相場の45%・登録7日・評価0件・LINEでの連絡に誘導」）。危険と判定した成約は価格に取り消し線。成約一覧の見出しに「危険と判定して相場から除外 n件（直近7日）」、出品中一覧の見出しに危険な出品の件数を出す
-- 実装：判定ロジックは `apps/web/src/modules/listing-risk/score.ts`（テストは同じフォルダの `score.test.ts`）。モジュール同士は直接読み込めないので、画面側（`apps/web/src/ui/gpu/market.ts`）で指数のモジュールに判定関数を渡している
+- 実装：判定ロジックは `apps/web/src/ui/resale/risk-score.ts`（テストは同じフォルダの `risk-score.test.ts`）。`market.ts` でサンプルデータに判定関数を渡している
 - サンプルデータの怪しい出品：各 GPU の「中古・付属品あり」に、相場の約45%・登録7日・評価0件・LINE 誘導の出品、画像の使い回し＋振込誘導の出品、注意レベルの出品などを混ぜている。H100 には評価0件で3台出品している出品者がいる。成約にも6日に1件、危険と判定される成約を混ぜている
 - データモデルに足したもの：sellers（評価数、登録日、悪い評価の割合）、listings に出品者・画像の指紋・説明文、listing_risk_scores（スコア、判定、理由、ルールの版）、index_values に危険として除外した件数
 

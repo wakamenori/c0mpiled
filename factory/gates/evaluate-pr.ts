@@ -3,12 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runAgentReviewPanel } from "./agent-review.js";
 import { runBoundaryCheck } from "./check-boundaries.js";
-import {
-  classifyFileLayer,
-  decideVerdict,
-  loadPolicy,
-  repoRoot,
-} from "./policy-engine.js";
+import { classifyFileLayer, decideVerdict, loadPolicy, repoRoot } from "./policy-engine.js";
 import { runZ3PolicyProof } from "./prove-policy.js";
 import { runShadowComparison } from "./run-shadow.js";
 import type { EvidenceBundle, GateCheckResult, RiskLayer } from "./types.js";
@@ -32,11 +27,10 @@ function getCommitSha(): string {
 
 function getChangedFilesFromGit(baseRef: string): string[] {
   try {
-    const out = execFileSync(
-      "git",
-      ["diff", "--name-only", `${baseRef}...HEAD`],
-      { cwd: repoRoot(), encoding: "utf8" },
-    );
+    const out = execFileSync("git", ["diff", "--name-only", `${baseRef}...HEAD`], {
+      cwd: repoRoot(),
+      encoding: "utf8",
+    });
     return out
       .split("\n")
       .map((s) => s.trim())
@@ -73,15 +67,9 @@ function renderEvidenceMarkdown(bundle: EvidenceBundle): string {
     ),
   ];
 
-  const failedDetails = bundle.checks.flatMap((c) =>
-    !c.passed && c.details ? c.details : [],
-  );
+  const failedDetails = bundle.checks.flatMap((c) => (!c.passed && c.details ? c.details : []));
   if (failedDetails.length > 0) {
-    lines.push(
-      "",
-      "### Failure & Guidance Details",
-      ...failedDetails.map((d) => `- ${d}`),
-    );
+    lines.push("", "### Failure & Guidance Details", ...failedDetails.map((d) => `- ${d}`));
   }
 
   if (bundle.shadow) {
@@ -137,9 +125,7 @@ async function main() {
   const empiricalPassed = getArgValue("--empirical") !== "fail";
   const mockReviewCritical = process.argv.includes("--mock-review-critical");
 
-  const layerSet = new Set<RiskLayer>(
-    changedFiles.map((f) => classifyFileLayer(f, policy)),
-  );
+  const layerSet = new Set<RiskLayer>(changedFiles.map((f) => classifyFileLayer(f, policy)));
   const touchedLayers = [...layerSet];
 
   const boundaryCheck = runBoundaryCheck(changedFiles);
