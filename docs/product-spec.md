@@ -14,7 +14,7 @@
 - GPU：RTX 4090、B300、B200、H200、H100、A100、RTX PRO 6000（7種類）
 - データソース：メルカリ、ヤフオク、Amazon.co.jp
 - 通貨：日本円（円/枚）
-- データ：デモはすべてサンプル（画面に「SAMPLE DATA」と表示）。過去180日分を生成
+- データ：デモはすべてサンプル（画面に「SAMPLE DATA」と表示）。過去180日分をサーバー側で生成して D1 に保存する
 
 ## 指数の決め方
 - 成約価格（メルカリの「売り切れ」、ヤフオクの「落札」）を使う。出品価格は使わない
@@ -44,9 +44,16 @@
 - listing_risk_scores：出品ごとの危険度（スコア、判定、理由、ルールの版）
 - index_values：日ごとの指数（区分、日付、中央値、件数 sample_count、除外した外れ値の件数、危険として除外した件数、参考値かどうか）。成約が0件の日は前日の値を引き継ぐ
 
-型の定義は `apps/web/src/ui/resale/schema.ts`、サンプルデータの生成と集計は `apps/web/src/ui/resale/sample-data.ts`。画面は `#/resale`（`/` は GPU Market 画面）。
+型の定義は `apps/domain/src/contracts/index.ts`、指数と危険度の計算は `apps/domain/src/core/resale.ts`、テーブルは `apps/api/src/db/schema.ts`。画面は `/` の1つだけ（GPU 中古価格指数の画面）。
 
-## API（未実装。デモは画面の中でサンプルデータから直接計算している）
+## データの投入
+- 取り込み処理 `runResaleIngest`（`apps/api/src/fetchers/resale-ingest.ts`）が、合成データを作り、危険度を判定し、180日分の指数を計算して D1 に保存する
+- 合成データは2つの経路から作る。① シード生成器（`resale-seed-base.ts`・`resale-seed-risk.ts`）が作る成約・出品。② 保存済みの HTML 断片（メルカリ・ヤフオク・Amazon それぞれ数件）を各サイトのパーサ（`apps/domain/src/parsers/<site>/`）に通した結果。②があるので、パーサは本番の取り込みでも実際に使われる
+- 動かすタイミングは2つ。Worker の cron（1日1回、その日を基準日にする）と、管理用エンドポイント `POST /api/admin/resale-ingest`（`Authorization: Bearer <ADMIN_API_KEY>` 必須）。デプロイ直後に後者を1回呼んで、本番を空にしない
+- 同じ基準日なら何度流しても同じ結果になる。基準日が変わったら resale のテーブルを入れ替え、古い日付のデータを積み残さない
+
+## API
+画面のデータはすべて次の API から取る。画面の中で指数や危険度を計算し直したり、API が失敗したときにサンプルデータへ切り替えたりはしない。失敗したらエラーを表示する。
 - GET /api/index?sku=rtx4090&condition=used&range=3M：指数の推移
 - GET /api/index/latest：全区分の最新値（一覧・ティッカー用）
 - GET /api/listings?sku=rtx4090&condition=used：出品の比較表
@@ -71,9 +78,14 @@
   - 説明文（上限30点）：LINE・振込・直接取引などサイト外への誘導 25点、ほかの出品者と同じ文面 15点
 - 判定：0〜30 は `OK`、31〜60 は `Caution`、61 以上は `High risk`。`High risk` の出品は指数に入れない（成約・出品先ごとの比較の両方から外す）。`Caution` / `High risk` の出品には「相場より安い」強調を付けない
 - 画面：出品の比較表（出品中・最近の成約）に、危険度のバッジ（例 `High risk 100`）と、`Caution` / `High risk` なら理由を1行で出す。`High risk` と判定した成約は価格に取り消し線。成約一覧の見出しに直近7日で危険として除外した成約件数、出品中一覧の見出しに危険な出品の件数を出す
-- 実装：判定ロジックは `apps/web/src/ui/resale/risk-score.ts`（テストは同じフォルダの `risk-score.test.ts`）。`market.ts` でサンプルデータに判定関数を渡している
+- 実装：判定ロジックは `apps/domain/src/core/resale.ts` の `scoreResaleListingRisk`（性質のテストは `apps/domain/src/oracles/resale.oracle.test.ts`）。取り込み時に判定して `listing_risk_scores` に保存し、API は保存済みの判定を使う
 - サンプルデータの怪しい出品：各 GPU の Used に、相場の約45%・登録7日・評価0件・LINE 誘導の出品、画像の使い回し＋振込誘導の出品、Caution レベルの出品などを混ぜている。H100 には評価0件で3台出品している出品者がいる。成約にも6日に1件、`High risk` と判定される成約を混ぜている
 - データモデルに足したもの：sellers（評価数、登録日、悪い評価の割合）、listings に出品者・画像の指紋・説明文、listing_risk_scores（スコア、判定、理由、ルールの版）、index_values に危険として除外した件数
+
+## 実装の約束
+- 指数・相場の幅（四分位）・危険度の計算は `apps/domain/src/core` の1か所だけに置く。API のルートと画面はその結果を使い、同じ計算を書き直さない
+- GPU の ID は `rtx4090` の形（`RESALE_SKU_IDS`）に統一する
+- 旧 GPU Market の機能（eBay パーサ、BUY/WATCH 判定、`/api/market`、`/v1` scrape、旧 cron の `ingestGpuMarket`）は廃止する
 
 ## 今回やらないこと
 本物の外部サイトからのデータ取得（合成データ・モックで代替）、ログイン、価格の通知、先物・取引の機能
