@@ -8,7 +8,7 @@
     {
       "binding": "DB",
       "database_name": "c0mpiled-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "5d5055b9-06f4-4438-860c-dfc2f678be80",
       "migrations_dir": "drizzle",
     },
   ],
