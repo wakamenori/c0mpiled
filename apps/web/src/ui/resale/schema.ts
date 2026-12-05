@@ -8,13 +8,13 @@
  *   listings           one row per item page seen on a source (seller, image fingerprint, description)
  *   price_observations time series of a listing's displayed price (ask / current bid / list price)
  *   transactions       closed deals: Mercari "sold" and Yahoo! Auctions winning bids
- *   index_segments     sku x condition x packaging (region JP, currency JPY)
+ *   index_segments     sku x condition, all packaging combined (region JP, currency JPY)
  *   index_values       daily index value per segment, with sample_count
  *   listing_risk_scores risk score per listing (score, level, reason, rule version)
  */
 
 export type SourceId = "mercari" | "yahoo_auctions" | "amazon";
-export type Condition = "new" | "used" | "junk";
+export type Condition = "new" | "used";
 /** complete = original box and accessories included; loose = missing box or accessories. */
 export type Packaging = "complete" | "loose";
 /** Index segments also exist for both packaging values combined. */
