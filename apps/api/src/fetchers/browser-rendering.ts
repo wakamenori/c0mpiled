@@ -61,6 +61,8 @@ export interface FirecrawlScrapeSuccess {
 }
 
 const PRIVATE_IPV4_RE = /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[0-1])\.)/;
+const PRIVATE_IPV6_RE =
+  /^(::1|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|fe[89ab][0-9a-f]:|::ffff:(127\.|10\.|192\.168\.|169\.254\.|7f|0a|c0a8|a9fe))/;
 
 /**
  * Basic SSRF guard: only allow public http(s) targets.
@@ -80,10 +82,10 @@ function validatePublicScrapeUrl(rawUrl: string): URL {
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
     host === "localhost" ||
-    host === "::1" ||
     host.endsWith(".local") ||
     host.endsWith(".internal") ||
-    PRIVATE_IPV4_RE.test(host)
+    PRIVATE_IPV4_RE.test(host) ||
+    PRIVATE_IPV6_RE.test(host)
   ) {
     throw new ScrapeValidationError("Private or loopback hosts are not allowed");
   }
