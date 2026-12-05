@@ -143,7 +143,6 @@ async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
     body: JSON.stringify({
       model,
       max_tokens: 1024,
-      temperature: 0,
       messages: [{ role: "user", content: prompt }],
     }),
   });
