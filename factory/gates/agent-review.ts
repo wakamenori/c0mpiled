@@ -149,7 +149,8 @@ async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
   });
 
   if (!res.ok) {
-    throw new Error(`Anthropic API HTTP ${res.status}`);
+    const errText = (await res.text()).slice(0, 300);
+    throw new Error(`Anthropic API HTTP ${res.status}: ${errText}`);
   }
 
   const data = (await res.json()) as {

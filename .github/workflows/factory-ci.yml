@@ -35,10 +35,12 @@ jobs:
 
       - name: Collect changed files
         id: diff
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE_SHA="${{ github.event.pull_request.base.sha }}"
-            FILES=$(git diff --name-only "$BASE_SHA...HEAD" | paste -sd "," -)
+            FILES=$(gh pr view "${{ github.event.pull_request.number }}" --json files --jq '[.files[].path] | join(",")' 2>/dev/null || git diff --name-only "$BASE_SHA...HEAD" | paste -sd "," -)
           else
             BASE_SHA="HEAD~1"
             FILES=""
@@ -147,7 +149,7 @@ jobs:
           elif [ "$VERDICT" = "AUTO_MERGE" ]; then
             gh label create "factory:auto-merge-ready" --color "0E8A16" --force || true
             gh pr edit "$PR_NUM" --add-label "factory:auto-merge-ready"
-            gh pr merge "$PR_NUM" --squash --auto || echo "Auto-merge skipped (enable repo auto-merge or branch protection if desired)."
+            gh pr merge "$PR_NUM" --squash --auto || gh pr merge "$PR_NUM" --squash
           fi
 
       - name: Fail workflow when BLOCKED (non-PR dispatch)
