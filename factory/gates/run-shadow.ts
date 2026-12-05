@@ -1,18 +1,34 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { asGpuModelId, buildMarketSnapshot, registeredParsers } from "@c0mpiled/domain";
+import {
+  computeResaleIndexValue,
+  getResaleParser,
+  type IsoDate,
+  type ResaleCondition,
+  type ResaleSkuId,
+  type ResaleTransactionSourceId,
+} from "@c0mpiled/domain";
 import { loadPolicy, repoRoot } from "./policy-engine.js";
 import type { GateCheckResult, ShadowDiffReport, ShadowSampleResult } from "./types.js";
+
+const SHADOW_SOURCES: readonly ResaleTransactionSourceId[] = ["mercari", "yahoo_auctions"];
 
 interface BaselineFile {
   readonly version: string;
   readonly samples: readonly {
     readonly requestId: string;
-    readonly gpuModelId: string;
-    readonly pages: Readonly<Record<string, string>>;
+    readonly skuId: ResaleSkuId;
+    readonly condition: ResaleCondition;
+    readonly asOf: IsoDate;
+    readonly pages: Readonly<Partial<Record<ResaleTransactionSourceId, string>>>;
     readonly expectedStatus: string;
     readonly expectedValue: number | null;
   }[];
+}
+
+function indexStatus(value: { valueJpy: number | null; provisional: boolean }): string {
+  if (value.valueJpy === null) return "empty";
+  return value.provisional ? "provisional" : "live";
 }
 
 export async function runShadowComparison(): Promise<{
@@ -28,20 +44,25 @@ export async function runShadowComparison(): Promise<{
   let errorCount = 0;
 
   for (const sample of baseline.samples) {
-    const gpuModelId = asGpuModelId(sample.gpuModelId);
-    const rawListings = registeredParsers.flatMap((parser) =>
-      parser.parse({
-        siteId: parser.siteId,
-        gpuModelId,
-        url: `https://shadow.local/${parser.siteId}`,
-        html: sample.pages[parser.siteId] ?? "",
-        fetchedAt: 1_700_000_000_000,
-      }),
-    );
+    const transactions = SHADOW_SOURCES.flatMap(
+      (sourceId) =>
+        getResaleParser(sourceId)?.parse({
+          sourceId,
+          skuId: sample.skuId,
+          url: `https://shadow.local/${sourceId}`,
+          html: sample.pages[sourceId] ?? "",
+          fetchedAt: 1_700_000_000_000,
+        }).transactions ?? [],
+    ).map((t) => ({ ...t, riskScore: 0 }));
 
-    const summary = buildMarketSnapshot(gpuModelId, rawListings);
-    const actualValue = summary.medianPriceJpy;
-    const actualStatus = summary.status;
+    const indexValue = computeResaleIndexValue(
+      { skuId: sample.skuId, condition: sample.condition },
+      sample.asOf,
+      transactions,
+      null,
+    );
+    const actualValue = indexValue.valueJpy;
+    const actualStatus = indexStatus(indexValue);
 
     let deltaRatio = 0;
     let statusMismatch = actualStatus !== sample.expectedStatus;
@@ -96,7 +117,7 @@ export async function runShadowComparison(): Promise<{
     passed: withinThreshold,
     severity: withinThreshold ? "info" : "warning",
     summary: withinThreshold
-      ? `Shadow diff within threshold across ${registeredParsers.length} marketplace parsers (maxDelta=${(maxDeltaRatio * 100).toFixed(2)}% <= ${(policy.shadowThresholds.maxDeltaRatio * 100).toFixed(2)}%, errors=${errorCount}).`
+      ? `Shadow diff within threshold across ${baseline.samples.length} resale samples (maxDelta=${(maxDeltaRatio * 100).toFixed(2)}% <= ${(policy.shadowThresholds.maxDeltaRatio * 100).toFixed(2)}%, errors=${errorCount}).`
       : `Shadow diff EXCEEDED threshold (maxDelta=${(maxDeltaRatio * 100).toFixed(2)}% > ${(policy.shadowThresholds.maxDeltaRatio * 100).toFixed(2)}%, errors=${errorCount}). Escalating to HUMAN_APPROVAL.`,
     details: samples.map(
       (s) =>

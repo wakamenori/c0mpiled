@@ -1,25 +1,41 @@
 {
-  "version": "2.0.0",
-  "description": "Golden GPU marketplace HTML snapshots for Shadow Diff verification.",
+  "version": "3.0.0",
+  "description": "Golden resale marketplace HTML snapshots: parsed by the resale parsers, then priced by the domain index engine.",
   "samples": [
     {
-      "requestId": "shadow-rtx4090-mixed-01",
-      "gpuModelId": "rtx-4090",
+      "requestId": "shadow-rtx4090-used-live-01",
+      "skuId": "rtx4090",
+      "condition": "used",
+      "asOf": "2026-12-05",
       "pages": {
-        "ebay": "<article class=\"ebay-item\" data-id=\"eb-1\"><h3 class=\"ebay-title\">RTX 4090 24GB</h3><span class=\"ebay-price-usd\">$1,720</span><span class=\"ebay-shipping-usd\">$30</span><span class=\"ebay-seller-rating\">99.4%</span><span class=\"ebay-seller-reviews\">420</span><span class=\"ebay-condition\">Used</span></article><article class=\"ebay-item\" data-id=\"eb-box\"><h3 class=\"ebay-title\">RTX 4090 Empty Box Only</h3><span class=\"ebay-price-usd\">$95</span><span class=\"ebay-shipping-usd\">$15</span><span class=\"ebay-seller-rating\">99%</span><span class=\"ebay-seller-reviews\">90</span><span class=\"ebay-condition\">Used</span></article>",
-        "mercari": "<li class=\"mercari-card\" data-item-id=\"mc-1\"><span class=\"mercari-title\">RTX 4090 24GB 美品</span><span class=\"mercari-price-jpy\">¥305,000</span><span class=\"mercari-seller-rating\">99.2%</span><span class=\"mercari-seller-reviews\">140</span><span class=\"mercari-condition\">目立った傷や汚れなし</span></li><li class=\"mercari-card\" data-item-id=\"mc-scam\"><span class=\"mercari-title\">RTX 4090 新品</span><span class=\"mercari-price-jpy\">¥110,000</span><span class=\"mercari-seller-rating\">62%</span><span class=\"mercari-seller-reviews\">1</span><span class=\"mercari-condition\">新品</span></li>"
+        "mercari": "<li class=\"mercari-item\" data-item-id=\"sm1\" data-status=\"sold\"><span class=\"mercari-title\">NVIDIA GeForce RTX 4090 24GB 中古</span><span class=\"mercari-price\">¥288,000</span><span class=\"mercari-condition\">目立った傷や汚れなし</span><span class=\"mercari-listed-at\">2026-11-25</span><span class=\"mercari-sold-at\">2026-11-29</span><span class=\"mercari-image-fingerprint\">aa00000000000001</span><div class=\"mercari-description\">動作確認済み。</div><div class=\"mercari-seller\" data-seller-id=\"ms1\"><span class=\"mercari-seller-reviews\">120</span><span class=\"mercari-seller-registered\">2021/03/01</span><span class=\"mercari-seller-bad-rate\">0.5%</span></div></li><li class=\"mercari-item\" data-item-id=\"sm2\" data-status=\"sold\"><span class=\"mercari-title\">NVIDIA GeForce RTX 4090 24GB 中古</span><span class=\"mercari-price\">¥295,000</span><span class=\"mercari-condition\">目立った傷や汚れなし</span><span class=\"mercari-listed-at\">2026-11-26</span><span class=\"mercari-sold-at\">2026-11-30</span><span class=\"mercari-image-fingerprint\">aa00000000000002</span><div class=\"mercari-description\">動作確認済み。</div><div class=\"mercari-seller\" data-seller-id=\"ms2\"><span class=\"mercari-seller-reviews\">120</span><span class=\"mercari-seller-registered\">2021/03/01</span><span class=\"mercari-seller-bad-rate\">0.5%</span></div></li><li class=\"mercari-item\" data-item-id=\"sm3\" data-status=\"sold\"><span class=\"mercari-title\">NVIDIA GeForce RTX 4090 24GB 中古</span><span class=\"mercari-price\">¥301,000</span><span class=\"mercari-condition\">目立った傷や汚れなし</span><span class=\"mercari-listed-at\">2026-11-27</span><span class=\"mercari-sold-at\">2026-12-01</span><span class=\"mercari-image-fingerprint\">aa00000000000003</span><div class=\"mercari-description\">動作確認済み。</div><div class=\"mercari-seller\" data-seller-id=\"ms3\"><span class=\"mercari-seller-reviews\">120</span><span class=\"mercari-seller-registered\">2021/03/01</span><span class=\"mercari-seller-bad-rate\">0.5%</span></div></li><li class=\"mercari-item\" data-item-id=\"sm4\" data-status=\"sold\"><span class=\"mercari-title\">NVIDIA GeForce RTX 4090 24GB 中古</span><span class=\"mercari-price\">¥279,000</span><span class=\"mercari-condition\">目立った傷や汚れなし</span><span class=\"mercari-listed-at\">2026-11-28</span><span class=\"mercari-sold-at\">2026-12-02</span><span class=\"mercari-image-fingerprint\">aa00000000000004</span><div class=\"mercari-description\">動作確認済み。</div><div class=\"mercari-seller\" data-seller-id=\"ms4\"><span class=\"mercari-seller-reviews\">120</span><span class=\"mercari-seller-registered\">2021/03/01</span><span class=\"mercari-seller-bad-rate\">0.5%</span></div></li><li class=\"mercari-item\" data-item-id=\"sm5\" data-status=\"sold\"><span class=\"mercari-title\">NVIDIA GeForce RTX 4090 24GB 中古</span><span class=\"mercari-price\">¥110,000</span><span class=\"mercari-condition\">目立った傷や汚れなし</span><span class=\"mercari-listed-at\">2026-11-30</span><span class=\"mercari-sold-at\">2026-12-03</span><span class=\"mercari-image-fingerprint\">aa00000000000005</span><div class=\"mercari-description\">動作確認済み。</div><div class=\"mercari-seller\" data-seller-id=\"ms5\"><span class=\"mercari-seller-reviews\">120</span><span class=\"mercari-seller-registered\">2021/03/01</span><span class=\"mercari-seller-bad-rate\">0.5%</span></div></li>",
+        "yahoo_auctions": "<li class=\"ya-auction\" data-auction-id=\"sy6\" data-status=\"sold\"><h3 class=\"ya-title\">NVIDIA GeForce RTX 4090 24GB</h3><span class=\"ya-condition\">目立った傷や汚れなし</span><span class=\"ya-price\">¥292,000</span><time class=\"ya-listed-at\">2026-11-24</time><time class=\"ya-closed-at\">2026/11/30 21:00</time><div class=\"ya-seller\"><span class=\"ya-seller-id\">ys6</span><span class=\"ya-seller-ratings\">800</span><span class=\"ya-seller-registered\">2019年4月1日</span><span class=\"ya-seller-bad-rate\">0.4%</span></div><span class=\"ya-image-fingerprint\">bb00000000000006</span><p class=\"ya-description\">元箱あり。</p></li><li class=\"ya-auction\" data-auction-id=\"sy7\" data-status=\"sold\"><h3 class=\"ya-title\">NVIDIA GeForce RTX 4090 24GB</h3><span class=\"ya-condition\">目立った傷や汚れなし</span><span class=\"ya-price\">¥284,000</span><time class=\"ya-listed-at\">2026-11-25</time><time class=\"ya-closed-at\">2026/12/02 21:00</time><div class=\"ya-seller\"><span class=\"ya-seller-id\">ys7</span><span class=\"ya-seller-ratings\">800</span><span class=\"ya-seller-registered\">2019年4月1日</span><span class=\"ya-seller-bad-rate\">0.4%</span></div><span class=\"ya-image-fingerprint\">bb00000000000007</span><p class=\"ya-description\">元箱あり。</p></li><li class=\"ya-auction\" data-auction-id=\"sy8\" data-status=\"sold\"><h3 class=\"ya-title\">NVIDIA GeForce RTX 4090 24GB</h3><span class=\"ya-condition\">目立った傷や汚れなし</span><span class=\"ya-price\">¥305,000</span><time class=\"ya-listed-at\">2026-11-27</time><time class=\"ya-closed-at\">2026/12/04 21:00</time><div class=\"ya-seller\"><span class=\"ya-seller-id\">ys8</span><span class=\"ya-seller-ratings\">800</span><span class=\"ya-seller-registered\">2019年4月1日</span><span class=\"ya-seller-bad-rate\">0.4%</span></div><span class=\"ya-image-fingerprint\">bb00000000000008</span><p class=\"ya-description\">元箱あり。</p></li>"
       },
-      "expectedStatus": "healthy",
-      "expectedValue": 288125
+      "expectedStatus": "live",
+      "expectedValue": 292000
     },
     {
-      "requestId": "shadow-rtx4090-circuit-open-02",
-      "gpuModelId": "rtx-4090",
+      "requestId": "shadow-h100-used-provisional-02",
+      "skuId": "h100",
+      "condition": "used",
+      "asOf": "2026-12-05",
       "pages": {
-        "ebay": "",
-        "mercari": ""
+        "mercari": "<li class=\"mercari-item\" data-item-id=\"sm11\" data-status=\"sold\"><span class=\"mercari-title\">NVIDIA H100 80GB PCIe 中古</span><span class=\"mercari-price\">¥4,250,000</span><span class=\"mercari-condition\">目立った傷や汚れなし</span><span class=\"mercari-listed-at\">2026-11-30</span><span class=\"mercari-sold-at\">2026-12-04</span><span class=\"mercari-image-fingerprint\">aa000000000000011</span><div class=\"mercari-description\">動作確認済み。</div><div class=\"mercari-seller\" data-seller-id=\"ms11\"><span class=\"mercari-seller-reviews\">120</span><span class=\"mercari-seller-registered\">2021/03/01</span><span class=\"mercari-seller-bad-rate\">0.5%</span></div></li>",
+        "yahoo_auctions": "<li class=\"ya-auction\" data-auction-id=\"sy12\" data-status=\"sold\"><h3 class=\"ya-title\">NVIDIA H100 80GB PCIe</h3><span class=\"ya-condition\">目立った傷や汚れなし</span><span class=\"ya-price\">¥4,180,000</span><time class=\"ya-listed-at\">2026-11-28</time><time class=\"ya-closed-at\">2026/12/03 21:00</time><div class=\"ya-seller\"><span class=\"ya-seller-id\">ys12</span><span class=\"ya-seller-ratings\">800</span><span class=\"ya-seller-registered\">2019年4月1日</span><span class=\"ya-seller-bad-rate\">0.4%</span></div><span class=\"ya-image-fingerprint\">bb000000000000012</span><p class=\"ya-description\">元箱あり。</p></li>"
       },
-      "expectedStatus": "circuit_open",
+      "expectedStatus": "provisional",
+      "expectedValue": 4215000
+    },
+    {
+      "requestId": "shadow-b200-used-empty-03",
+      "skuId": "b200",
+      "condition": "used",
+      "asOf": "2026-12-05",
+      "pages": {
+        "mercari": "",
+        "yahoo_auctions": ""
+      },
+      "expectedStatus": "empty",
       "expectedValue": null
     }
   ]
