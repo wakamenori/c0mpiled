@@ -62,6 +62,7 @@ export interface AgentReviewFinding {
 export interface AgentReviewSeatResult {
   readonly seat: string;
   readonly provider: string;
+  readonly loadedPstackSkills?: readonly string[];
   readonly verdict: "approve" | "request_changes";
   readonly summary: string;
   readonly findings: readonly AgentReviewFinding[];

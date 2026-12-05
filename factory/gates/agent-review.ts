@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import { repoRoot } from "./policy-engine.js";
 import type {
   AgentReviewFinding,
@@ -8,45 +11,105 @@ import type {
 } from "./types.js";
 
 interface SeatSpec {
-  readonly id: "simplicity-unslop" | "adversarial-spec" | "blast-radius-boundary";
+  readonly id:
+    | "simplicity-unslop"
+    | "adversarial-spec"
+    | "blast-radius-boundary";
   readonly title: string;
-  readonly rubric: string;
+  readonly pstackSkills: readonly string[];
+  readonly fallbackRubric: string;
 }
 
 const REVIEW_SEATS: readonly SeatSpec[] = [
   {
     id: "simplicity-unslop",
-    title: "Simplicity & Unslop (Laziness Protocol / Minimize Reader Load)",
-    rubric: [
-      "Audit the diff under poteto-mode principles: Laziness Protocol, Minimize Reader Load, Subtract Before You Add, no-comments.",
-      "Flag unnecessary abstractions, one-caller wrappers, redundant comments, dead code, or bloated diffs.",
-      "Only mark severity='critical' if the complexity creates concrete maintenance or correctness risk.",
-    ].join(" "),
+    title: "Simplicity & Unslop (native pstack)",
+    pstackSkills: [
+      "principle-laziness-protocol",
+      "principle-minimize-reader-load",
+      "no-comments",
+      "unslop",
+    ],
+    fallbackRubric:
+      "Audit the diff under Laziness Protocol, Minimize Reader Load, Subtract Before You Add, and no-comments. Flag unnecessary abstractions, one-caller wrappers, redundant comments, or dead code.",
   },
   {
     id: "adversarial-spec",
-    title: "Adversarial & Spec (Test Behavior / Fix Root Causes / Prove It Works)",
-    rubric: [
-      "Audit the diff adversarially: look for edge-case bugs, band-aid guards hiding root causes, tautology tests that mirror implementation bugs, or unmet Issue acceptance criteria.",
-      "Mark severity='critical' ONLY when you can cite the exact file and concrete failure scenario.",
-    ].join(" "),
+    title: "Adversarial & Spec (native pstack)",
+    pstackSkills: [
+      "principle-test-behavior-not-implementation",
+      "principle-fix-root-causes",
+      "typescript-best-practices",
+    ],
+    fallbackRubric:
+      "Audit the diff adversarially for edge-case bugs, band-aid guards hiding root causes, tautology tests, or unmet acceptance criteria.",
   },
   {
     id: "blast-radius-boundary",
-    title: "Blast Radius & Boundary (Boundary Discipline / Idempotency)",
-    rubric: [
+    title: "Blast Radius & Boundary (native pstack)",
+    pstackSkills: [
+      "blast-radius",
+      "principle-boundary-discipline",
+      "principle-make-operations-idempotent",
+    ],
+    fallbackRubric:
       "Audit the diff for hidden coupling, contract drift, non-idempotent side effects on retries, or unintended blast radius across modules.",
-      "Mark severity='critical' ONLY with concrete file evidence and impact path.",
-    ].join(" "),
   },
 ];
 
-function buildPrompt(seat: SeatSpec, diff: string, contextText: string): string {
+function resolvePstackRoot(): string | null {
+  const candidates = [
+    process.env["PSTACK_ROOT"],
+    resolve(homedir(), ".gemini/pstack"),
+  ].filter((p): p is string => Boolean(p));
+
+  for (const candidate of candidates) {
+    if (existsSync(resolve(candidate, "skills/poteto-mode/SKILL.md"))) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function loadPstackSkills(
+  pstackRoot: string | null,
+  skillNames: readonly string[],
+): { loadedNames: string[]; combinedText: string } {
+  if (!pstackRoot) {
+    return { loadedNames: [], combinedText: "" };
+  }
+
+  const loadedNames: string[] = [];
+  const sections: string[] = [];
+
+  for (const name of skillNames) {
+    const skillPath = resolve(pstackRoot, "skills", name, "SKILL.md");
+    if (!existsSync(skillPath)) continue;
+    const raw = readFileSync(skillPath, "utf8").trim();
+    loadedNames.push(name);
+    sections.push(`=== pstack skill: ${name} ===\n${raw}`);
+  }
+
+  return {
+    loadedNames,
+    combinedText: sections.join("\n\n"),
+  };
+}
+
+function buildPrompt(
+  seat: SeatSpec,
+  pstackText: string,
+  diff: string,
+  contextText: string,
+): string {
+  const guidance = pstackText || seat.fallbackRubric;
   return [
     `You are Seat "${seat.id}" (${seat.title}) on an independent Software Factory Review Panel.`,
-    seat.rubric,
     "",
-    "RULES:",
+    "--- AUTHORITATIVE PSTACK SKILLS / RUBRIC ---",
+    guidance,
+    "",
+    "--- OUTPUT RULES ---",
     "- Judge strictly on concrete evidence from the diff. Never invent files or lines.",
     "- Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
     `{"verdict":"approve"|"request_changes","summary":"1-2 concise sentences","findings":[{"severity":"critical"|"warning"|"info","file":"path/to/file.ts","principle":"principle name","evidence":"exact code/scenario evidence","recommendation":"concrete fix"}]}`,
@@ -75,6 +138,7 @@ interface RawLlmSeatResponse {
 function normalizeSeatResult(
   seat: SeatSpec,
   provider: string,
+  loadedPstackSkills: readonly string[],
   rawText: string,
 ): AgentReviewSeatResult {
   const cleaned = rawText
@@ -89,8 +153,10 @@ function normalizeSeatResult(
     return {
       seat: seat.id,
       provider,
+      loadedPstackSkills,
       verdict: "approve",
-      summary: "Reviewer returned non-JSON output; treated as non-blocking info.",
+      summary:
+        "Reviewer returned non-JSON output; treated as non-blocking info.",
       findings: [],
     };
   }
@@ -100,7 +166,9 @@ function normalizeSeatResult(
     const file = (f.file ?? "").trim();
     const evidence = (f.evidence ?? "").trim();
     const rawSeverity =
-      f.severity === "critical" || f.severity === "warning" || f.severity === "info"
+      f.severity === "critical" ||
+      f.severity === "warning" ||
+      f.severity === "info"
         ? f.severity
         : "info";
 
@@ -120,6 +188,7 @@ function normalizeSeatResult(
   return {
     seat: seat.id,
     provider,
+    loadedPstackSkills,
     verdict: hasCritical ? "request_changes" : "approve",
     summary: (parsed.summary ?? "Review completed.").trim(),
     findings,
@@ -127,7 +196,8 @@ function normalizeSeatResult(
 }
 
 async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
-  const model = process.env["FACTORY_REVIEW_ANTHROPIC_MODEL"] ?? "claude-sonnet-4-20250514";
+  const model =
+    process.env["FACTORY_REVIEW_ANTHROPIC_MODEL"] ?? "claude-sonnet-4-20250514";
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -154,7 +224,8 @@ async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
 }
 
 async function callGemini(apiKey: string, prompt: string): Promise<string> {
-  const model = process.env["FACTORY_REVIEW_GEMINI_MODEL"] ?? "gemini-2.5-flash";
+  const model =
+    process.env["FACTORY_REVIEW_GEMINI_MODEL"] ?? "gemini-2.5-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",
@@ -198,10 +269,17 @@ export async function runAgentReviewPanel(options?: {
   contextText?: string;
   mockCritical?: boolean;
 }): Promise<{ check: GateCheckResult; report: AgentReviewReport }> {
+  const pstackRoot = resolvePstackRoot();
+
   if (options?.mockCritical) {
+    const { loadedNames } = loadPstackSkills(
+      pstackRoot,
+      REVIEW_SEATS[1]?.pstackSkills ?? [],
+    );
     const seat: AgentReviewSeatResult = {
       seat: "adversarial-spec",
       provider: "mock",
+      loadedPstackSkills: loadedNames,
       verdict: "request_changes",
       summary: "Simulated critical finding for local verification.",
       findings: [
@@ -225,7 +303,7 @@ export async function runAgentReviewPanel(options?: {
         name: "agent-review-panel",
         passed: false,
         severity: "warning",
-        summary: "Agent Review Panel found 1 critical issue (mock mode). Escalating / requesting revision.",
+        summary: `Agent Review Panel found 1 critical issue (mock mode, pstack=${pstackRoot ? "loaded" : "fallback"}).`,
         details: [
           `[adversarial-spec] apps/web/src/modules/sample-alpha/index.ts (Fix Root Causes): Simulated critical defect detected by adversarial seat.`,
         ],
@@ -250,8 +328,7 @@ export async function runAgentReviewPanel(options?: {
         name: "agent-review-panel",
         passed: true,
         severity: "info",
-        summary:
-          "Agent Review Panel skipped (set ANTHROPIC_API_KEY and/or GEMINI_API_KEY to enable live 3-seat review).",
+        summary: `Agent Review Panel skipped (no API key; pstack=${pstackRoot ? "detected" : "not-found"}).`,
       },
       report,
     };
@@ -275,26 +352,35 @@ export async function runAgentReviewPanel(options?: {
     };
   }
 
-  // Diverse provider assignment across the 3 seats when both keys are available
   const seats = await Promise.all(
     REVIEW_SEATS.map(async (seat, idx): Promise<AgentReviewSeatResult> => {
-      const prompt = buildPrompt(seat, diff, options?.contextText ?? "");
+      const { loadedNames, combinedText } = loadPstackSkills(
+        pstackRoot,
+        seat.pstackSkills,
+      );
+      const prompt = buildPrompt(
+        seat,
+        combinedText,
+        diff,
+        options?.contextText ?? "",
+      );
       const useGemini = Boolean(geminiKey) && (!anthropicKey || idx % 2 === 1);
 
       try {
         if (useGemini && geminiKey) {
           const raw = await callGemini(geminiKey, prompt);
-          return normalizeSeatResult(seat, "gemini", raw);
+          return normalizeSeatResult(seat, "gemini", loadedNames, raw);
         }
         if (anthropicKey) {
           const raw = await callAnthropic(anthropicKey, prompt);
-          return normalizeSeatResult(seat, "anthropic", raw);
+          return normalizeSeatResult(seat, "anthropic", loadedNames, raw);
         }
         throw new Error("No LLM provider key available");
       } catch (err) {
         return {
           seat: seat.id,
           provider: useGemini ? "gemini" : "anthropic",
+          loadedPstackSkills: loadedNames,
           verdict: "approve",
           summary: `Provider call failed (${err instanceof Error ? err.message : String(err)}); non-blocking fallback.`,
           findings: [],
@@ -306,7 +392,10 @@ export async function runAgentReviewPanel(options?: {
   const criticalFindings = seats.flatMap((s) =>
     s.findings
       .filter((f) => f.severity === "critical")
-      .map((f) => `[${s.seat}/${s.provider}] ${f.file} (${f.principle}): ${f.evidence}`),
+      .map(
+        (f) =>
+          `[${s.seat}/${s.provider}] ${f.file} (${f.principle}): ${f.evidence}`,
+      ),
   );
 
   const passed = criticalFindings.length === 0;
@@ -323,7 +412,7 @@ export async function runAgentReviewPanel(options?: {
       passed,
       severity: passed ? "info" : "warning",
       summary: passed
-        ? `All ${seats.length} review panel seats approved (0 critical findings).`
+        ? `All ${seats.length} review panel seats approved (0 critical findings, pstack=${pstackRoot ? "native" : "fallback"}).`
         : `Agent Review Panel raised ${criticalFindings.length} critical finding(s).`,
       details: criticalFindings.length > 0 ? criticalFindings : undefined,
     },

@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "c0mpiled-factory-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "containers": [
+    {
+      "class_name": "SandboxContainer",
+      "image": "./Dockerfile",
+      "instance_type": "standard-1",
+      "max_instances": 4
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "class_name": "SandboxContainer",
+        "name": "SANDBOX"
+      },
+      {
+        "class_name": "FactoryOrchestrator",
+        "name": "ORCHESTRATOR"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SandboxContainer", "FactoryOrchestrator"]
+    }
+  ],
+  "vars": {
+    "GITHUB_REPO": "wakamenori/c0mpiled",
+    "MAX_RETRIES": "2"
+  }
+}

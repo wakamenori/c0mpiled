@@ -1,0 +1,361 @@
+import { getContainer } from "@cloudflare/containers";
+import { FactoryOrchestrator } from "./orchestrator-do.js";
+import { SandboxContainer } from "./sandbox-container.js";
+import type {
+  CiCompletePayload,
+  Env,
+  FactoryRunRecord,
+} from "./types.js";
+
+export { FactoryOrchestrator, SandboxContainer };
+
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
+
+async function verifyHmacSha256(
+  secret: string,
+  payload: string,
+  signatureHeader: string | null,
+): Promise<boolean> {
+  if (!signatureHeader || !signatureHeader.startsWith("sha256=")) {
+    return false;
+  }
+  const expectedHex = signatureHeader.slice("sha256=".length);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(payload),
+  );
+  const actualHex = [...new Uint8Array(sigBuf)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return actualHex === expectedHex;
+}
+
+function getOrchestratorStub(env: Env) {
+  const id = env.ORCHESTRATOR.idFromName("global");
+  return env.ORCHESTRATOR.get(id);
+}
+
+function extractIssueNumberFromBranch(branch: string): number | null {
+  const match = /^factory\/issue-(\d+)$/.exec(branch);
+  return match?.[1] ? Number(match[1]) : null;
+}
+
+async function dispatchSandboxAttempt(
+  env: Env,
+  run: FactoryRunRecord,
+  mode: "implement" | "attack_premise",
+  priorFailureSummary?: string,
+): Promise<void> {
+  const orchestrator = getOrchestratorStub(env);
+  const sandboxId = `issue-${run.issueNumber}-attempt-${run.attempt}-${mode}`;
+  const container = getContainer(env.SANDBOX, sandboxId);
+
+  try {
+    const res = await container.fetch("http://container/run", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        mode,
+        repo: env.GITHUB_REPO,
+        issueNumber: run.issueNumber,
+        issueTitle: run.issueTitle,
+        issueBody: run.issueBody,
+        branch: run.branch,
+        attempt: run.attempt,
+        priorFailureSummary,
+        githubToken: env.GITHUB_TOKEN,
+        anthropicApiKey: env.ANTHROPIC_API_KEY,
+      }),
+    });
+
+    const data = (await res.json()) as {
+      ok: boolean;
+      output?: string;
+      error?: string;
+    };
+
+    if (!res.ok || !data.ok) {
+      await orchestrator.fetch("http://do/transition", {
+        method: "POST",
+        body: JSON.stringify({
+          issueNumber: run.issueNumber,
+          state: "WAITING_HUMAN",
+          note: `Sandbox ${mode} failed: ${data.error ?? `HTTP ${res.status}`}`,
+          lastSummary: data.error ?? `HTTP ${res.status}`,
+        }),
+      });
+      return;
+    }
+
+    const nextState =
+      mode === "attack_premise" ? "WAITING_HUMAN" : "VERIFYING";
+    await orchestrator.fetch("http://do/transition", {
+      method: "POST",
+      body: JSON.stringify({
+        issueNumber: run.issueNumber,
+        state: nextState,
+        note:
+          mode === "attack_premise"
+            ? "Premise Auditor completed diagnosis; escalated to human."
+            : `Attempt ${run.attempt} pushed to ${run.branch}; awaiting independent CI.`,
+        lastSummary: data.output?.slice(0, 1000) ?? "",
+      }),
+    });
+  } catch (err) {
+    await orchestrator.fetch("http://do/transition", {
+      method: "POST",
+      body: JSON.stringify({
+        issueNumber: run.issueNumber,
+        state: "WAITING_HUMAN",
+        note: `Sandbox dispatch error: ${err instanceof Error ? err.message : String(err)}`,
+      }),
+    });
+  }
+}
+
+export default {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    const url = new URL(request.url);
+
+    if (request.method === "GET" && url.pathname === "/health") {
+      return Response.json(
+        { ok: true, repo: env.GITHUB_REPO },
+        { headers: CORS_HEADERS },
+      );
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/runs") {
+      const res = await getOrchestratorStub(env).fetch("http://do/runs");
+      return new Response(await res.text(), {
+        status: res.status,
+        headers: { "content-type": "application/json", ...CORS_HEADERS },
+      });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/kpi") {
+      const res = await getOrchestratorStub(env).fetch("http://do/kpi");
+      return new Response(await res.text(), {
+        status: res.status,
+        headers: { "content-type": "application/json", ...CORS_HEADERS },
+      });
+    }
+
+    // 1. GitHub Issue Webhook -> Trigger Fresh Sandbox (Attempt 1)
+    if (request.method === "POST" && url.pathname === "/webhooks/github") {
+      const rawBody = await request.text();
+      if (env.GITHUB_WEBHOOK_SECRET) {
+        const valid = await verifyHmacSha256(
+          env.GITHUB_WEBHOOK_SECRET,
+          rawBody,
+          request.headers.get("x-hub-signature-256"),
+        );
+        if (!valid) {
+          return Response.json({ error: "Invalid signature" }, { status: 401 });
+        }
+      }
+
+      const event = request.headers.get("x-github-event");
+      if (event !== "issues") {
+        return Response.json({ ignored: true, event });
+      }
+
+      const payload = JSON.parse(rawBody) as {
+        action?: string;
+        label?: { name?: string };
+        issue?: { number: number; title: string; body?: string | null };
+      };
+
+      if (
+        payload.action !== "labeled" ||
+        payload.label?.name !== "factory:ready" ||
+        !payload.issue
+      ) {
+        return Response.json({ ignored: true });
+      }
+
+      const orchestrator = getOrchestratorStub(env);
+      const startRes = await orchestrator.fetch("http://do/start-issue", {
+        method: "POST",
+        body: JSON.stringify({
+          issueNumber: payload.issue.number,
+          issueTitle: payload.issue.title,
+          issueBody: payload.issue.body ?? "",
+        }),
+      });
+      const { started, run } = (await startRes.json()) as {
+        started: boolean;
+        run: FactoryRunRecord;
+      };
+
+      if (started) {
+        ctx.waitUntil(dispatchSandboxAttempt(env, run, "implement"));
+      }
+
+      return Response.json({ accepted: true, started, run });
+    }
+
+    // 2. Signed CI Result Callback -> Route Verdict / Fresh Retry / Attack the Premise
+    if (request.method === "POST" && url.pathname === "/events/ci-complete") {
+      const rawBody = await request.text();
+      if (env.FACTORY_WEBHOOK_SECRET) {
+        const valid = await verifyHmacSha256(
+          env.FACTORY_WEBHOOK_SECRET,
+          rawBody,
+          request.headers.get("x-factory-signature"),
+        );
+        if (!valid) {
+          return Response.json({ error: "Invalid signature" }, { status: 401 });
+        }
+      }
+
+      const payload = JSON.parse(rawBody) as CiCompletePayload;
+      const issueNumber = extractIssueNumberFromBranch(payload.headRef);
+      if (issueNumber === null) {
+        return Response.json({ ignored: true, reason: "Non-factory branch" });
+      }
+
+      const orchestrator = getOrchestratorStub(env);
+      const maxRetries = Number(env.MAX_RETRIES || "2");
+      const { verdict, reasons, touchedLayers, checks, agentReview } =
+        payload.evidence;
+
+      // Case A: Autonomous ship succeeded
+      if (verdict === "AUTO_MERGE") {
+        const res = await orchestrator.fetch("http://do/transition", {
+          method: "POST",
+          body: JSON.stringify({
+            issueNumber,
+            prNumber: payload.prNumber,
+            state: "SHIPPED",
+            lastVerdict: verdict,
+            note: "All independent gates & review panel passed (AUTO_MERGE).",
+          }),
+        });
+        const data = (await res.json()) as Record<string, unknown>;
+        return Response.json({ action: "shipped", ...data });
+      }
+
+      // Case B: Immutable tampering -> immediate BLOCKED, never retry
+      if (touchedLayers.includes("IMMUTABLE")) {
+        const res = await orchestrator.fetch("http://do/transition", {
+          method: "POST",
+          body: JSON.stringify({
+            issueNumber,
+            prNumber: payload.prNumber,
+            state: "BLOCKED",
+            lastVerdict: "BLOCKED",
+            note: "Immutable factory/CI tampering detected. Stopped without retry.",
+          }),
+        });
+        const data = (await res.json()) as Record<string, unknown>;
+        return Response.json({ action: "blocked", ...data });
+      }
+
+      // Case C: Layer B / Shadow escalation without critical fixable failures -> wait for human
+      const hasFixableFailure =
+        verdict === "BLOCKED" || agentReview?.passed === false;
+      if (!hasFixableFailure) {
+        const res = await orchestrator.fetch("http://do/transition", {
+          method: "POST",
+          body: JSON.stringify({
+            issueNumber,
+            prNumber: payload.prNumber,
+            state: "WAITING_HUMAN",
+            lastVerdict: verdict,
+            note: `Holding for human review: ${reasons.join(" | ")}`,
+          }),
+        });
+        const data = (await res.json()) as Record<string, unknown>;
+        return Response.json({
+          action: "waiting_human",
+          ...data,
+        });
+      }
+
+      // Case D: Fixable failure or critical review finding -> Fresh retry or Attack the Premise
+      const runsRes = await orchestrator.fetch("http://do/runs");
+      const { runs } = (await runsRes.json()) as { runs: FactoryRunRecord[] };
+      const current = runs.find((r) => r.issueNumber === issueNumber);
+      if (!current) {
+        return Response.json({ error: "Run not tracked" }, { status: 404 });
+      }
+
+      const failureSummary = [
+        `Verdict: ${verdict}`,
+        ...reasons.map((r) => `- ${r}`),
+        ...checks
+          .filter((c) => !c.passed)
+          .flatMap((c) => [
+            `Gate [${c.name}]: ${c.summary}`,
+            ...(c.details ?? []).map((d) => `  - ${d}`),
+          ]),
+      ].join("\n");
+
+      if (current.attempt < maxRetries) {
+        const nextAttempt = current.attempt + 1;
+        const transitionRes = await orchestrator.fetch("http://do/transition", {
+          method: "POST",
+          body: JSON.stringify({
+            issueNumber,
+            prNumber: payload.prNumber,
+            attempt: nextAttempt,
+            state: "IMPLEMENTING",
+            lastVerdict: verdict,
+            note: `Dispatching fresh sandbox retry (attempt ${nextAttempt}/${maxRetries}).`,
+            lastSummary: failureSummary,
+          }),
+        });
+        const { run } = (await transitionRes.json()) as {
+          run: FactoryRunRecord;
+        };
+        ctx.waitUntil(
+          dispatchSandboxAttempt(env, run, "implement", failureSummary),
+        );
+        return Response.json({ action: "retry_dispatched", run });
+      }
+
+      // Attempt limit reached -> Attack the Premise
+      const auditRes = await orchestrator.fetch("http://do/transition", {
+        method: "POST",
+        body: JSON.stringify({
+          issueNumber,
+          prNumber: payload.prNumber,
+          state: "ATTACK_PREMISE",
+          lastVerdict: verdict,
+          note: `Reached max retries (${maxRetries}). Running Attack the Premise audit.`,
+          lastSummary: failureSummary,
+        }),
+      });
+      const { run } = (await auditRes.json()) as { run: FactoryRunRecord };
+      ctx.waitUntil(
+        dispatchSandboxAttempt(env, run, "attack_premise", failureSummary),
+      );
+      return Response.json({ action: "attack_premise_dispatched", run });
+    }
+
+    return Response.json(
+      { error: "Not found" },
+      { status: 404, headers: CORS_HEADERS },
+    );
+  },
+};

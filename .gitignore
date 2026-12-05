@@ -8,4 +8,5 @@ coverage/
 factory/reports/*.json
 factory/reports/*.md
 !factory/reports/.gitkeep
+factory/worker/.pstack/
 .DS_Store
