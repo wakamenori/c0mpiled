@@ -72,13 +72,28 @@ function formatYen(value: number | null): string {
   return `¥${Math.round(value).toLocaleString("ja-JP")}`;
 }
 
+interface LoadedSnapshot {
+  readonly snapshot: MarketSnapshot;
+  readonly source: "api" | "local-preview";
+  readonly refreshedAt: Date;
+}
+
+function loadedFrom(snapshot: MarketSnapshot, source: LoadedSnapshot["source"]): LoadedSnapshot {
+  return { snapshot, source, refreshedAt: new Date() };
+}
+
+function localPreview(gpuModelId: GpuModelId): LoadedSnapshot {
+  return loadedFrom(buildLocalPreviewSnapshot(gpuModelId), "local-preview");
+}
+
 function MarketApp() {
   const [selectedGpu, setSelectedGpu] = useState<GpuModelId>(asGpuModelId("rtx-4090"));
-  const [snapshot, setSnapshot] = useState<MarketSnapshot>(() =>
-    buildLocalPreviewSnapshot(asGpuModelId("rtx-4090")),
+  const [loaded, setLoaded] = useState<LoadedSnapshot>(() =>
+    localPreview(asGpuModelId("rtx-4090")),
   );
-  const [dataSource, setDataSource] = useState<"api" | "local-preview">("local-preview");
   const [syncing, setSyncing] = useState(false);
+  const { snapshot, source, refreshedAt } = loaded;
+  const listingCount = snapshot.evaluatedListings.length;
 
   useEffect(() => {
     let cancelled = false;
@@ -90,18 +105,15 @@ function MarketApp() {
       })
       .then((json) => {
         if (cancelled) return;
-        if (json.snapshot.evaluatedListings.length > 0) {
-          setSnapshot(json.snapshot);
-          setDataSource("api");
-          return;
-        }
-        setSnapshot(buildLocalPreviewSnapshot(selectedGpu));
-        setDataSource("local-preview");
+        setLoaded(
+          json.snapshot.evaluatedListings.length > 0
+            ? loadedFrom(json.snapshot, "api")
+            : localPreview(selectedGpu),
+        );
       })
       .catch(() => {
         if (cancelled) return;
-        setSnapshot(buildLocalPreviewSnapshot(selectedGpu));
-        setDataSource("local-preview");
+        setLoaded(localPreview(selectedGpu));
       });
 
     return () => {
@@ -117,12 +129,10 @@ function MarketApp() {
       });
       if (res.ok) {
         const json = (await res.json()) as { snapshot: MarketSnapshot };
-        setSnapshot(json.snapshot);
-        setDataSource("api");
+        setLoaded(loadedFrom(json.snapshot, "api"));
       }
     } catch {
-      setSnapshot(buildLocalPreviewSnapshot(selectedGpu));
-      setDataSource("local-preview");
+      setLoaded(localPreview(selectedGpu));
     } finally {
       setSyncing(false);
     }
@@ -132,9 +142,15 @@ function MarketApp() {
     <main className="page">
       <header className="header">
         <h1>c0mpiled — GPU Market &amp; Software Factory</h1>
-        <span className="badge">
-          {dataSource === "api" ? "Connected: Hono API + D1" : "Local Domain Preview"}
-        </span>
+        <div className="tab-group">
+          <span className="badge mono">
+            {listingCount} {listingCount === 1 ? "listing" : "listings"} · Refreshed{" "}
+            {refreshedAt.toLocaleTimeString()}
+          </span>
+          <span className="badge">
+            {source === "api" ? "Connected: Hono API + D1" : "Local Domain Preview"}
+          </span>
+        </div>
       </header>
 
       <section className="card card-spaced">
