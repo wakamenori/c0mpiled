@@ -62,9 +62,7 @@ export function decideVerdict(input: VerdictInput): {
     );
   }
   if (!input.boundaryPassed) {
-    blockReasons.push(
-      "Boundary or anti-cheating guardrail check failed.",
-    );
+    blockReasons.push("Boundary or anti-cheating guardrail check failed.");
   }
   if (!input.staticQaPassed) {
     blockReasons.push("Static QA (typecheck / lint) failed.");
@@ -74,6 +72,11 @@ export function decideVerdict(input: VerdictInput): {
   }
   if (!input.z3ProofPassed) {
     blockReasons.push("Z3 formal policy proof failed.");
+  }
+  if (!input.empiricalPassed) {
+    blockReasons.push(
+      "Empirical verification (build / real browser / adversarial probe) failed.",
+    );
   }
 
   if (blockReasons.length > 0) {
@@ -92,12 +95,17 @@ export function decideVerdict(input: VerdictInput): {
     );
   }
   if (!input.shadowWithinThreshold) {
+    humanReasons.push("Shadow comparison delta exceeded policy threshold.");
+  }
+  if (!input.agentReviewPassed) {
     humanReasons.push(
-      "Shadow comparison delta exceeded policy threshold.",
+      "Multi-perspective Agent Review Panel raised critical evidence-backed finding(s).",
     );
   }
   if (!input.hasChangedFiles) {
-    humanReasons.push("No changed files detected (manual confirmation required).");
+    humanReasons.push(
+      "No changed files detected (manual confirmation required).",
+    );
   }
 
   if (humanReasons.length > 0) {
@@ -107,7 +115,7 @@ export function decideVerdict(input: VerdictInput): {
   return {
     verdict: "AUTO_MERGE",
     reasons: [
-      "All changes are strictly within Layer C autonomousPaths, all independent gates passed, Z3 formal proof verified, and Shadow diff is within threshold.",
+      "All changes are strictly within Layer C autonomousPaths, all deterministic & empirical gates passed, Z3 formal proof verified, Shadow diff is within threshold, and Agent Review Panel approved.",
     ],
   };
 }

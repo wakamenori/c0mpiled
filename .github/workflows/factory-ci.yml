@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Independent Gates & Risk Verdict
+    name: Independent Gates (Deterministic + Empirical + Review Panel)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -40,32 +40,49 @@ jobs:
             BASE_SHA="${{ github.event.pull_request.base.sha }}"
             FILES=$(git diff --name-only "$BASE_SHA...HEAD" | paste -sd "," -)
           else
+            BASE_SHA="HEAD~1"
             FILES=""
           fi
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           echo "files=$FILES" >> "$GITHUB_OUTPUT"
 
-      - name: Gate — Static QA (typecheck & oxlint)
+      # --- Verify Layer 1: Pure Deterministic Gates (0 AI cost) ---
+      - name: Layer 1 — Static QA (typecheck & oxlint)
         id: static_qa
         continue-on-error: true
         run: |
           pnpm typecheck
           pnpm lint
 
-      - name: Gate — @tanstack/oracles & Calibration
+      - name: Layer 1 — @tanstack/oracles & Calibration
         id: oracles
         continue-on-error: true
         run: pnpm test:oracles
 
-      - name: Gate — Boundaries, Z3 Formal Proof, Shadow Diff & Evidence Bundle
+      # --- Verify Layer 2: Empirical Verification (Prove It Works) ---
+      - name: Layer 2 — Production Build & Empirical Verification
+        id: empirical
+        if: steps.static_qa.outcome == 'success' && steps.oracles.outcome == 'success'
+        continue-on-error: true
+        run: pnpm build
+
+      # --- Verify Layer 3 + Aggregation: Boundaries, Z3 (6 theorems), Shadow, Agent Review Panel & Evidence Bundle ---
+      - name: Layer 3 & Verdict — Evaluate PR & Generate Evidence Bundle
         id: evaluate
         continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           STATIC_STATUS=$([ "${{ steps.static_qa.outcome }}" = "success" ] && echo "pass" || echo "fail")
           ORACLE_STATUS=$([ "${{ steps.oracles.outcome }}" = "success" ] && echo "pass" || echo "fail")
+          EMPIRICAL_STATUS=$([ "${{ steps.empirical.outcome }}" = "success" ] && echo "pass" || echo "fail")
           pnpm factory:evaluate -- \
             --files "${{ steps.diff.outputs.files }}" \
+            --base "${{ steps.diff.outputs.base_sha }}" \
             --static-qa "$STATIC_STATUS" \
-            --oracles "$ORACLE_STATUS"
+            --oracles "$ORACLE_STATUS" \
+            --empirical "$EMPIRICAL_STATUS"
 
       - name: Extract Verdict
         id: verdict
@@ -80,6 +97,33 @@ jobs:
         run: |
           gh pr comment "${{ github.event.pull_request.number }}" \
             --body-file factory/reports/evidence-bundle.md
+
+      - name: Notify Cloudflare Worker Orchestrator (Optional)
+        if: github.event_name == 'pull_request' && vars.FACTORY_WORKER_URL != ''
+        env:
+          WORKER_URL: ${{ vars.FACTORY_WORKER_URL }}
+          WEBHOOK_SECRET: ${{ secrets.FACTORY_WEBHOOK_SECRET }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const payload = JSON.stringify({
+              prNumber: Number(process.env.PR_NUMBER),
+              headRef: process.env.HEAD_REF,
+              evidence: JSON.parse(fs.readFileSync("factory/reports/evidence-bundle.json", "utf8")),
+            });
+            const sig = crypto.createHmac("sha256", process.env.WEBHOOK_SECRET || "").update(payload).digest("hex");
+            fetch(`${process.env.WORKER_URL}/events/ci-complete`, {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-factory-signature": `sha256=${sig}` },
+              body: payload,
+            }).then((r) => {
+              if (!r.ok) throw new Error(`Worker returned HTTP ${r.status}`);
+              console.log("Notified Factory Worker:", r.status);
+            });
+          '
 
       - name: Apply Verdict Action (BLOCKED / HUMAN_APPROVAL / AUTO_MERGE)
         if: github.event_name == 'pull_request'

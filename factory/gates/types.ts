@@ -51,6 +51,29 @@ export interface ShadowDiffReport {
   readonly samples: readonly ShadowSampleResult[];
 }
 
+export interface AgentReviewFinding {
+  readonly severity: "critical" | "warning" | "info";
+  readonly file: string;
+  readonly principle: string;
+  readonly evidence: string;
+  readonly recommendation: string;
+}
+
+export interface AgentReviewSeatResult {
+  readonly seat: string;
+  readonly provider: string;
+  readonly verdict: "approve" | "request_changes";
+  readonly summary: string;
+  readonly findings: readonly AgentReviewFinding[];
+}
+
+export interface AgentReviewReport {
+  readonly mode: "live" | "mock" | "skipped_no_api_key" | "skipped_empty_diff";
+  readonly passed: boolean;
+  readonly criticalCount: number;
+  readonly seats: readonly AgentReviewSeatResult[];
+}
+
 export interface VerdictInput {
   readonly touchedImmutable: boolean;
   readonly touchedProtected: boolean;
@@ -60,11 +83,13 @@ export interface VerdictInput {
   readonly staticQaPassed: boolean;
   readonly oraclesPassed: boolean;
   readonly z3ProofPassed: boolean;
+  readonly empiricalPassed: boolean;
   readonly shadowWithinThreshold: boolean;
+  readonly agentReviewPassed: boolean;
 }
 
 export interface EvidenceBundle {
-  readonly schemaVersion: "1.0.0";
+  readonly schemaVersion: "1.1.0";
   readonly generatedAt: string;
   readonly commitSha: string;
   readonly verdict: Verdict;
@@ -73,4 +98,5 @@ export interface EvidenceBundle {
   readonly touchedLayers: readonly RiskLayer[];
   readonly checks: readonly GateCheckResult[];
   readonly shadow: ShadowDiffReport | null;
+  readonly agentReview: AgentReviewReport | null;
 }

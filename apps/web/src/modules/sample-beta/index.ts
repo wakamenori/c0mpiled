@@ -41,3 +41,5 @@ export const sampleBetaModule: FactoryModule = {
     };
   },
 };
+
+export default sampleBetaModule;

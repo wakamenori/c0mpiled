@@ -15,6 +15,7 @@
     "gate:boundaries": "tsx gates/check-boundaries.ts",
     "gate:prove": "tsx gates/prove-policy.ts",
     "gate:shadow": "tsx gates/run-shadow.ts",
+    "gate:review": "tsx gates/agent-review.ts",
     "gate:evaluate": "tsx gates/evaluate-pr.ts"
   }
 }

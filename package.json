@@ -14,6 +14,7 @@
     "factory:boundaries": "pnpm --filter @c0mpiled/factory gate:boundaries",
     "factory:prove": "pnpm --filter @c0mpiled/factory gate:prove",
     "factory:shadow": "pnpm --filter @c0mpiled/factory gate:shadow",
+    "factory:review": "pnpm --filter @c0mpiled/factory gate:review",
     "factory:evaluate": "pnpm --filter @c0mpiled/factory gate:evaluate",
     "factory:verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm factory:boundaries && pnpm factory:prove && pnpm factory:shadow"
   },

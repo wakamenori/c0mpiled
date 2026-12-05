@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { runAgentReviewPanel } from "./agent-review.js";
 import { runBoundaryCheck } from "./check-boundaries.js";
 import {
   classifyFileLayer,
@@ -76,7 +77,11 @@ function renderEvidenceMarkdown(bundle: EvidenceBundle): string {
     !c.passed && c.details ? c.details : [],
   );
   if (failedDetails.length > 0) {
-    lines.push("", "### Failure & Guidance Details", ...failedDetails.map((d) => `- ${d}`));
+    lines.push(
+      "",
+      "### Failure & Guidance Details",
+      ...failedDetails.map((d) => `- ${d}`),
+    );
   }
 
   if (bundle.shadow) {
@@ -88,6 +93,19 @@ function renderEvidenceMarkdown(bundle: EvidenceBundle): string {
       ...bundle.shadow.samples.map(
         (s) =>
           `| \`${s.requestId}\` | ${String(s.expectedValue)} | ${String(s.actualValue)} | ${s.expectedStatus} → ${s.actualStatus} | ${(s.deltaRatio * 100).toFixed(2)}% |`,
+      ),
+    );
+  }
+
+  if (bundle.agentReview && bundle.agentReview.seats.length > 0) {
+    lines.push(
+      "",
+      "### Agent Review Panel (poteto-mode 3-Seat)",
+      "| Seat | Provider | Verdict | Summary |",
+      "|---|---|---|---|",
+      ...bundle.agentReview.seats.map(
+        (s) =>
+          `| \`${s.seat}\` | \`${s.provider}\` | ${s.verdict === "approve" ? "✅ Approve" : "⚠️ Request Changes"} | ${s.summary} |`,
       ),
     );
   }
@@ -116,6 +134,8 @@ async function main() {
 
   const staticQaPassed = getArgValue("--static-qa") !== "fail";
   const oraclesPassed = getArgValue("--oracles") !== "fail";
+  const empiricalPassed = getArgValue("--empirical") !== "fail";
+  const mockReviewCritical = process.argv.includes("--mock-review-critical");
 
   const layerSet = new Set<RiskLayer>(
     changedFiles.map((f) => classifyFileLayer(f, policy)),
@@ -124,7 +144,11 @@ async function main() {
 
   const boundaryCheck = runBoundaryCheck(changedFiles);
   const z3Check = await runZ3PolicyProof();
-  const shadow = runShadowComparison();
+  const shadow = await runShadowComparison();
+  const agentReview = await runAgentReviewPanel({
+    baseRef,
+    mockCritical: mockReviewCritical,
+  });
 
   const checks: GateCheckResult[] = [
     boundaryCheck,
@@ -144,8 +168,17 @@ async function main() {
         ? "@tanstack/oracles laws and calibration mutants passed."
         : "@tanstack/oracles verification failed in upstream CI step.",
     },
+    {
+      name: "empirical-verification",
+      passed: empiricalPassed,
+      severity: empiricalPassed ? "info" : "blocker",
+      summary: empiricalPassed
+        ? "Production build & empirical smoke verification passed."
+        : "Empirical verification failed in upstream CI step.",
+    },
     z3Check,
     shadow.check,
+    agentReview.check,
   ];
 
   const decision = decideVerdict({
@@ -157,11 +190,13 @@ async function main() {
     staticQaPassed,
     oraclesPassed,
     z3ProofPassed: z3Check.passed,
+    empiricalPassed,
     shadowWithinThreshold: shadow.report.withinThreshold,
+    agentReviewPassed: agentReview.report.passed,
   });
 
   const bundle: EvidenceBundle = {
-    schemaVersion: "1.0.0",
+    schemaVersion: "1.1.0",
     generatedAt: new Date().toISOString(),
     commitSha: getCommitSha(),
     verdict: decision.verdict,
@@ -170,6 +205,7 @@ async function main() {
     touchedLayers,
     checks,
     shadow: shadow.report,
+    agentReview: agentReview.report,
   };
 
   const reportsDir = resolve(repoRoot(), "factory/reports");

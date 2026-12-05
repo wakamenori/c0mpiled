@@ -5,20 +5,18 @@ import type { GateCheckResult } from "./types.js";
 /**
  * Formal verification of the Factory Risk Gate using Z3 SMT Solver.
  *
- * Proves that under the verdict specification (isomorphic to `decideVerdict`):
- *   T1: Touching any IMMUTABLE path ALWAYS results in BLOCKED (never AUTO_MERGE or HUMAN_APPROVAL).
- *   T2: Failing any blocker gate (boundary, static QA, oracles, Z3) ALWAYS results in BLOCKED.
+ * Proves 6 safety theorems under the verdict specification (1:1 mirror of `decideVerdict`):
+ *   T1: Touching any IMMUTABLE path ALWAYS results in BLOCKED.
+ *   T2: Failing any blocker gate (boundary, static QA, oracles, Z3, empirical) ALWAYS results in BLOCKED.
  *   T3: Touching any PROTECTED (Layer B) path can NEVER result in AUTO_MERGE.
  *   T4: Exceeding Shadow diff threshold can NEVER result in AUTO_MERGE.
- *   T5: AUTO_MERGE holds IFF all gates pass AND no immutable/protected/unknown paths are touched AND shadow is within threshold AND changedFiles > 0.
- *
- * Also checks `factory/policy.json` structural hygiene (no overlap between immutable/protected and autonomous paths).
+ *   T5: Critical findings from the Agent Review Panel can NEVER result in AUTO_MERGE.
+ *   T6: AUTO_MERGE holds IFF every deterministic, empirical, shadow, and review condition is satisfied and only Layer C paths changed.
  */
 export async function runZ3PolicyProof(): Promise<GateCheckResult> {
   const policy = loadPolicy();
   const details: string[] = [];
 
-  // Structural hygiene check on policy.json
   if (
     policy.shadowThresholds.maxDeltaRatio <= 0 ||
     policy.shadowThresholds.maxDeltaRatio > 1
@@ -32,7 +30,9 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
   }
 
   for (const autoPattern of policy.autonomousPaths) {
-    const samplePath = autoPattern.replace(/\*\*/g, "sample").replace(/\*/g, "sample");
+    const samplePath = autoPattern
+      .replace(/\*\*/g, "sample")
+      .replace(/\*/g, "sample");
     if (policy.immutablePaths.some((p) => matchGlob(samplePath, p))) {
       return {
         name: "z3-formal-policy-proof",
@@ -55,7 +55,6 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
   const Z3 = Context("factory_policy");
   const { Bool, Int, And, Or, Not, If, Solver } = Z3;
 
-  // Verdict enum encoded as integers: 0 = BLOCKED, 1 = HUMAN_APPROVAL, 2 = AUTO_MERGE
   const V_BLOCKED = Int.val(0);
   const V_HUMAN = Int.val(1);
   const V_AUTO = Int.val(2);
@@ -69,7 +68,9 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
   const staticQaPassed = Bool.const("staticQaPassed");
   const oraclesPassed = Bool.const("oraclesPassed");
   const z3ProofPassed = Bool.const("z3ProofPassed");
+  const empiricalPassed = Bool.const("empiricalPassed");
   const shadowWithinThreshold = Bool.const("shadowWithinThreshold");
+  const agentReviewPassed = Bool.const("agentReviewPassed");
 
   const isBlocked = Or(
     touchedImmutable,
@@ -77,12 +78,14 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
     Not(staticQaPassed),
     Not(oraclesPassed),
     Not(z3ProofPassed),
+    Not(empiricalPassed),
   );
 
   const needsHuman = Or(
     touchedProtected,
     touchedUnknown,
     Not(shadowWithinThreshold),
+    Not(agentReviewPassed),
     Not(hasChangedFiles),
   );
 
@@ -91,35 +94,35 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
   const theorems = [
     {
       name: "T1_immutable_always_blocked",
-      // Counterexample: touchedImmutable AND verdict != BLOCKED
       negatedProperty: And(touchedImmutable, verdict.neq(V_BLOCKED)),
     },
     {
-      name: "T2_gate_failure_never_auto_merge",
-      // Counterexample: any blocker gate failed AND verdict != BLOCKED
+      name: "T2_gate_failure_always_blocked",
       negatedProperty: And(
         Or(
           Not(boundaryPassed),
           Not(staticQaPassed),
           Not(oraclesPassed),
           Not(z3ProofPassed),
+          Not(empiricalPassed),
         ),
         verdict.neq(V_BLOCKED),
       ),
     },
     {
       name: "T3_protected_layer_b_never_auto_merge",
-      // Counterexample: touchedProtected AND verdict == AUTO_MERGE
       negatedProperty: And(touchedProtected, verdict.eq(V_AUTO)),
     },
     {
       name: "T4_shadow_violation_never_auto_merge",
-      // Counterexample: !shadowWithinThreshold AND verdict == AUTO_MERGE
       negatedProperty: And(Not(shadowWithinThreshold), verdict.eq(V_AUTO)),
     },
     {
-      name: "T5_auto_merge_strict_soundness",
-      // Counterexample: verdict == AUTO_MERGE AND NOT (all safe conditions hold)
+      name: "T5_agent_review_critical_never_auto_merge",
+      negatedProperty: And(Not(agentReviewPassed), verdict.eq(V_AUTO)),
+    },
+    {
+      name: "T6_auto_merge_strict_soundness",
       negatedProperty: And(
         verdict.eq(V_AUTO),
         Not(
@@ -132,7 +135,9 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
             staticQaPassed,
             oraclesPassed,
             z3ProofPassed,
+            empiricalPassed,
             shadowWithinThreshold,
+            agentReviewPassed,
           ),
         ),
       ),

@@ -8,6 +8,7 @@
     "apps/web/src/contracts/**",
     "apps/web/src/core/**",
     "apps/web/src/oracles/**",
+    "apps/web/src/modules/index.ts",
     "package.json",
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
