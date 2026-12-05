@@ -277,6 +277,17 @@ export default {
       };
 
       const orchestrator = getOrchestratorStub(env);
+      const sandboxId = `issue-${payload.issueNumber}-attempt-${payload.attempt}-${payload.mode}`;
+      ctx.waitUntil(
+        getContainer(env.SANDBOX, sandboxId)
+          .destroy()
+          .catch((err) => {
+            logEvent("warn", "sandbox_destroy_failed", {
+              sandboxId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }),
+      );
       logEvent(payload.ok ? "info" : "error", "sandbox_complete_callback", {
         issueNumber: payload.issueNumber,
         attempt: payload.attempt,
