@@ -1,5 +1,5 @@
 # Zone 1 Isolated Sandbox Container
-# Includes Node.js 22, pnpm, git, GitHub CLI, Claude Code CLI, and full native pstack (poteto-mode).
+# Includes Node.js 22, pnpm, git, GitHub CLI, Claude Code CLI, and native pstack (poteto-mode).
 FROM node:22-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -15,9 +15,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN npm install -g pnpm@10.4.1 @anthropic-ai/claude-code
 
-# Bake in full native pstack (poteto-mode skills, playbooks, docs)
+# Sparse-checkout native pstack (poteto-mode skills, playbooks, docs) directly from cursor/plugins
+ARG PSTACK_REF=main
 ENV PSTACK_ROOT=/opt/pstack
-COPY .pstack /opt/pstack
+RUN git clone --depth 1 --filter=blob:none --sparse https://github.com/cursor/plugins.git /tmp/plugins \
+  && git -C /tmp/plugins fetch --depth 1 origin "${PSTACK_REF}" \
+  && git -C /tmp/plugins sparse-checkout set pstack \
+  && mv /tmp/plugins/pstack /opt/pstack \
+  && rm -rf /tmp/plugins
 
 # Container HTTP runner
 WORKDIR /runner

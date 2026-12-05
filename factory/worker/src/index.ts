@@ -54,6 +54,7 @@ function extractIssueNumberFromBranch(branch: string): number | null {
 
 async function dispatchSandboxAttempt(
   env: Env,
+  workerOrigin: string,
   run: FactoryRunRecord,
   mode: "implement" | "attack_premise",
   priorFailureSummary?: string,
@@ -73,46 +74,28 @@ async function dispatchSandboxAttempt(
         issueTitle: run.issueTitle,
         issueBody: run.issueBody,
         branch: run.branch,
+        prNumber: run.prNumber,
         attempt: run.attempt,
         priorFailureSummary,
         githubToken: env.GITHUB_TOKEN,
         anthropicApiKey: env.ANTHROPIC_API_KEY,
+        callbackUrl: `${workerOrigin}/events/sandbox-complete`,
+        callbackSecret: env.FACTORY_WEBHOOK_SECRET,
       }),
     });
 
-    const data = (await res.json()) as {
-      ok: boolean;
-      output?: string;
-      error?: string;
-    };
-
-    if (!res.ok || !data.ok) {
+    if (!res.ok) {
+      const text = await res.text();
       await orchestrator.fetch("http://do/transition", {
         method: "POST",
         body: JSON.stringify({
           issueNumber: run.issueNumber,
           state: "WAITING_HUMAN",
-          note: `Sandbox ${mode} failed: ${data.error ?? `HTTP ${res.status}`}`,
-          lastSummary: data.error ?? `HTTP ${res.status}`,
+          note: `Sandbox ${mode} rejected dispatch: HTTP ${res.status} ${text.slice(0, 300)}`,
+          lastSummary: text.slice(0, 500),
         }),
       });
-      return;
     }
-
-    const nextState =
-      mode === "attack_premise" ? "WAITING_HUMAN" : "VERIFYING";
-    await orchestrator.fetch("http://do/transition", {
-      method: "POST",
-      body: JSON.stringify({
-        issueNumber: run.issueNumber,
-        state: nextState,
-        note:
-          mode === "attack_premise"
-            ? "Premise Auditor completed diagnosis; escalated to human."
-            : `Attempt ${run.attempt} pushed to ${run.branch}; awaiting independent CI.`,
-        lastSummary: data.output?.slice(0, 1000) ?? "",
-      }),
-    });
   } catch (err) {
     await orchestrator.fetch("http://do/transition", {
       method: "POST",
@@ -208,10 +191,73 @@ export default {
       };
 
       if (started) {
-        ctx.waitUntil(dispatchSandboxAttempt(env, run, "implement"));
+        ctx.waitUntil(
+          dispatchSandboxAttempt(env, url.origin, run, "implement"),
+        );
       }
 
       return Response.json({ accepted: true, started, run });
+    }
+
+    // 1b. Async Sandbox Completion Callback -> Update DO State
+    if (
+      request.method === "POST" &&
+      url.pathname === "/events/sandbox-complete"
+    ) {
+      const rawBody = await request.text();
+      if (env.FACTORY_WEBHOOK_SECRET) {
+        const valid = await verifyHmacSha256(
+          env.FACTORY_WEBHOOK_SECRET,
+          rawBody,
+          request.headers.get("x-factory-signature"),
+        );
+        if (!valid) {
+          return Response.json({ error: "Invalid signature" }, { status: 401 });
+        }
+      }
+
+      const payload = JSON.parse(rawBody) as {
+        ok: boolean;
+        issueNumber: number;
+        mode: "implement" | "attack_premise";
+        branch: string;
+        attempt: number;
+        prNumber?: number | null;
+        prUrl?: string | null;
+        output?: string;
+        error?: string;
+      };
+
+      const orchestrator = getOrchestratorStub(env);
+      if (!payload.ok) {
+        const res = await orchestrator.fetch("http://do/transition", {
+          method: "POST",
+          body: JSON.stringify({
+            issueNumber: payload.issueNumber,
+            state: "WAITING_HUMAN",
+            note: `Sandbox ${payload.mode} (attempt ${payload.attempt}) failed: ${payload.error ?? "unknown error"}`,
+            lastSummary: payload.error ?? "unknown error",
+          }),
+        });
+        return Response.json(await res.json());
+      }
+
+      const nextState =
+        payload.mode === "attack_premise" ? "WAITING_HUMAN" : "VERIFYING";
+      const res = await orchestrator.fetch("http://do/transition", {
+        method: "POST",
+        body: JSON.stringify({
+          issueNumber: payload.issueNumber,
+          prNumber: payload.prNumber ?? undefined,
+          state: nextState,
+          note:
+            payload.mode === "attack_premise"
+              ? "Premise Auditor posted diagnosis; escalated to human."
+              : `Attempt ${payload.attempt} pushed to ${payload.branch}${payload.prUrl ? ` (${payload.prUrl})` : ""}; awaiting independent CI.`,
+          lastSummary: payload.output?.slice(0, 1000) ?? "",
+        }),
+      });
+      return Response.json(await res.json());
     }
 
     // 2. Signed CI Result Callback -> Route Verdict / Fresh Retry / Attack the Premise
@@ -329,7 +375,13 @@ export default {
           run: FactoryRunRecord;
         };
         ctx.waitUntil(
-          dispatchSandboxAttempt(env, run, "implement", failureSummary),
+          dispatchSandboxAttempt(
+            env,
+            url.origin,
+            run,
+            "implement",
+            failureSummary,
+          ),
         );
         return Response.json({ action: "retry_dispatched", run });
       }
@@ -348,7 +400,13 @@ export default {
       });
       const { run } = (await auditRes.json()) as { run: FactoryRunRecord };
       ctx.waitUntil(
-        dispatchSandboxAttempt(env, run, "attack_premise", failureSummary),
+        dispatchSandboxAttempt(
+          env,
+          url.origin,
+          run,
+          "attack_premise",
+          failureSummary,
+        ),
       );
       return Response.json({ action: "attack_premise_dispatched", run });
     }

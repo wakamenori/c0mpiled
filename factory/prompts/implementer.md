@@ -8,6 +8,7 @@ Also read `AGENTS.md` in the repository root and strictly obey the Factory Trust
 - New Layer C modules live in `apps/web/src/modules/<module-id>/index.ts` (default `FactoryModule` export, importing ONLY from `../../contracts/index.js` or their own folder).
 
 ## Execution Contract
-1. Implement the Issue below on the assigned feature branch (`factory/issue-<N>`).
+1. Implement the Issue below in the current repository checkout.
 2. Run `pnpm factory:verify` and `pnpm build` until all checks pass with 0 errors and 0 warnings.
-3. Push the branch and open/update the PR with a concise `## Why` summary.
+3. Do NOT run `git push` or `gh pr create` yourself — the deterministic container runner commits, pushes, and opens/updates the PR after you finish.
+4. End with a concise `## Why` summary of what changed and the verification evidence.
