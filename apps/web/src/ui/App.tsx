@@ -1,49 +1,54 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   AS_OF,
   CONDITIONS,
-  REGIONS,
+  CONDITION_LABEL,
+  HISTORY_DAYS,
+  PACKAGING_FILTERS,
+  PACKAGING_LABEL,
+  PACKAGING_SHORT,
   SKUS,
-  getQuote,
-  marketChangePct,
-  skuLabel,
+  activeListings,
+  amazonSeries,
+  quote,
+  recentTransactions,
+  sourceComparison,
+  sourceName,
+  tableCounts,
+  transactionsSince,
   type Condition,
-  type Region,
-  type PricePoint,
-} from "../modules/gpu-resale-index/market.js";
+  type PackagingFilter,
+  type SourceId,
+} from "../modules/rtx4090-index/sample-data.js";
 import { PriceChart } from "./gpu/PriceChart.js";
-import { pct, trendClass, usd } from "./gpu/format.js";
+import { arrow, jpy, pct, trendClass } from "./gpu/format.js";
 
 type Range = "1M" | "3M";
+type BookView = "active" | "sold";
 
-// Optional deep link for demos: ?sku=b200-sxm&cond=Like+New&region=US&range=3M
+// Optional deep link for demos: ?cond=used&pack=complete&range=3M&book=sold
 const params = new URLSearchParams(window.location.search);
 function pick<T extends string>(raw: string | null, allowed: readonly T[], fallback: T): T {
   return allowed.find((v) => v === raw) ?? fallback;
 }
 const INITIAL = {
-  sku: pick(params.get("sku"), SKUS.map((s) => s.id), "h100-sxm"),
-  condition: pick<Condition>(params.get("cond"), CONDITIONS, "Used"),
-  region: pick<Region>(params.get("region"), REGIONS, "Tokyo"),
+  condition: pick<Condition>(params.get("cond"), CONDITIONS, "used"),
+  packaging: pick<PackagingFilter>(params.get("pack"), PACKAGING_FILTERS, "any"),
   range: pick<Range>(params.get("range"), ["1M", "3M"], "1M"),
+  book: pick<BookView>(params.get("book"), ["active", "sold"], "active"),
 };
 
-function arrow(value: number): string {
-  if (value > 0.005) return "▲";
-  if (value < -0.005) return "▼";
-  return "■";
-}
+const SKU = SKUS[0];
 
-function Sparkline({ points }: { points: readonly PricePoint[] }) {
-  const prices = points.map((p) => p.price);
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
+function Sparkline({ values }: { values: readonly number[] }) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
   const span = Math.max(1, max - min);
-  const d = points
-    .map((p, i) => `${i === 0 ? "M" : "L"}${((i / (points.length - 1)) * 100).toFixed(1)},${(28 - ((p.price - min) / span) * 26).toFixed(1)}`)
+  const d = values
+    .map((v, i) => `${i === 0 ? "M" : "L"}${((i / Math.max(1, values.length - 1)) * 100).toFixed(1)},${(28 - ((v - min) / span) * 26).toFixed(1)}`)
     .join(" ");
-  const first = points[0]?.price ?? 0;
-  const last = points[points.length - 1]?.price ?? 0;
+  const first = values[0] ?? 0;
+  const last = values[values.length - 1] ?? 0;
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={`spark ${trendClass(last - first)}`}>
       <path d={d} />
@@ -51,113 +56,146 @@ function Sparkline({ points }: { points: readonly PricePoint[] }) {
   );
 }
 
-export function App() {
-  const [skuId, setSkuId] = useState<string>(INITIAL.sku);
-  const [condition, setCondition] = useState<Condition>(INITIAL.condition);
-  const [region, setRegion] = useState<Region>(INITIAL.region);
-  const [range, setRange] = useState<Range>(INITIAL.range);
+function SourceTag({ id }: { id: SourceId }) {
+  return <span className={`src src-${id}`}>{sourceName(id)}</span>;
+}
 
-  const quote = getQuote(skuId, condition, region);
-  const sku = quote.segment.sku;
-  const history = useMemo(
-    () => (range === "1M" ? quote.history.slice(-30) : quote.history),
-    [quote, range],
+export function App() {
+  const [condition, setCondition] = useState<Condition>(INITIAL.condition);
+  const [packaging, setPackaging] = useState<PackagingFilter>(INITIAL.packaging);
+  const [range, setRange] = useState<Range>(INITIAL.range);
+  const [book, setBook] = useState<BookView>(INITIAL.book);
+
+  const q = quote(condition, packaging);
+  const visible = range === "1M" ? q.series.slice(-30) : q.series;
+  const fromDate = visible[0]?.date ?? AS_OF;
+  const deals = transactionsSince(condition, packaging, fromDate).map((t) => ({
+    id: t.id,
+    date: t.closedAt,
+    price: t.priceJpy,
+    source: t.sourceId,
+  }));
+  const amazonRef = amazonSeries("new", "complete");
+  const amazonNew = amazonRef[amazonRef.length - 1]?.priceJpy ?? null;
+  const amazonSame = amazonSeries(condition, packaging);
+
+  const tickers = CONDITIONS.flatMap((c) =>
+    (["complete", "loose"] as const).map((p) => quote(c, p)),
   );
-  const tickers = SKUS.map((s) => getQuote(s.id, condition, region));
-  const regional = REGIONS.map((r) => getQuote(skuId, condition, r));
-  const usPrice = regional.find((q) => q.segment.region === "US")?.price ?? quote.price;
-  const regionalMax = Math.max(...regional.map((q) => q.price));
-  const lowest = quote.listings[0];
-  const medianIdx = quote.listings.reduce(
-    (best, l, i, arr) => (Math.abs(l.diffPct) < Math.abs(arr[best]?.diffPct ?? Infinity) ? i : best),
-    0,
+  const listings = activeListings(condition, packaging);
+  const sales = recentTransactions(condition, packaging, 10);
+  // Auction current bids are not buy-now prices, so "lowest" and "≈ index" use fixed-price asks only.
+  const fixedPrice = listings.filter((l) => l.sourceId !== "yahoo_auctions");
+  const cheapest = fixedPrice[0];
+  const nearIndex = fixedPrice.reduce<(typeof fixedPrice)[number] | undefined>(
+    (best, l) => (best === undefined || Math.abs(l.priceJpy - q.value) < Math.abs(best.priceJpy - q.value) ? l : best),
+    undefined,
   );
-  const market = marketChangePct();
+  const bySource = sourceComparison(condition, packaging);
+  const sourceMax = Math.max(...bySource.map((s) => s.priceJpy ?? 0));
 
   return (
     <main className="terminal">
       <header className="topbar">
         <div className="brand">
-          <span className="logo">GRX</span>
+          <span className="logo">4090</span>
           <div>
-            <h1>GPU Resale Index</h1>
-            <p className="sub">Secondary-market prices for data-center GPUs · USD per card</p>
+            <h1>RTX 4090 Resale Index · Japan</h1>
+            <p className="sub">
+              {SKU?.name} {SKU?.memory} · JPY per card · built from Mercari, Yahoo! Auctions and Amazon
+            </p>
           </div>
         </div>
         <div className="topbar-right">
-          <span className="sample-badge">SAMPLE DATA · fictional sellers &amp; prices</span>
+          <span className="sample-badge">SAMPLE DATA · not real Mercari / Yahoo! Auctions / Amazon prices</span>
           <span className="asof">
-            As of {AS_OF} · Market (Used, all) <b className={trendClass(market)}>{pct(market, 2)}</b>
+            As of {AS_OF} · Index = 7-day median of closed deals (Mercari sold + Yahoo! Auctions winning bids)
           </span>
         </div>
       </header>
+
+      <section className="ticker" aria-label="Index ticker">
+        {tickers.map((t) => {
+          const on = t.condition === condition && t.packaging === packaging;
+          return (
+            <button
+              key={`${t.condition}-${t.packaging}`}
+              className={on ? "tick on" : "tick"}
+              onClick={() => {
+                setCondition(t.condition);
+                setPackaging(t.packaging);
+              }}
+            >
+              <span className="tick-name">
+                <em>{CONDITION_LABEL[t.condition]}</em> · {PACKAGING_SHORT[t.packaging]}
+              </span>
+              <span className="tick-price">{jpy(t.value)}</span>
+              <span className={`tick-chg ${trendClass(t.changePct)}`}>
+                {arrow(t.changePct)} {pct(t.changePct)} <span className="muted">n={t.sampleCount}</span>
+              </span>
+              <Sparkline values={t.series.slice(-30).map((v) => v.valueJpy)} />
+            </button>
+          );
+        })}
+        <div className="tick ref">
+          <span className="tick-name">
+            <em>Amazon</em> · New reference
+          </span>
+          <span className="tick-price">{amazonNew === null ? "—" : jpy(amazonNew)}</span>
+          <span className="tick-chg flat">Lowest list price</span>
+          <Sparkline values={amazonRef.slice(-30).map((v) => v.priceJpy)} />
+        </div>
+      </section>
 
       <nav className="selectors" aria-label="Segment">
         <div className="sel-group">
           <span className="sel-label">Condition</span>
           {CONDITIONS.map((c) => (
             <button key={c} className={c === condition ? "seg on" : "seg"} onClick={() => setCondition(c)}>
-              {c}
+              {CONDITION_LABEL[c]}
             </button>
           ))}
         </div>
         <div className="sel-group">
-          <span className="sel-label">Region</span>
-          {REGIONS.map((r) => (
-            <button key={r} className={r === region ? "seg on" : "seg"} onClick={() => setRegion(r)}>
-              {r}
+          <span className="sel-label">Box &amp; accessories</span>
+          {PACKAGING_FILTERS.map((p) => (
+            <button key={p} className={p === packaging ? "seg on" : "seg"} onClick={() => setPackaging(p)}>
+              {PACKAGING_LABEL[p]}
             </button>
           ))}
         </div>
       </nav>
 
-      <section className="ticker" aria-label="Index ticker">
-        {tickers.map((q) => (
-          <button
-            key={q.segment.key}
-            className={q.segment.sku.id === skuId ? "tick on" : "tick"}
-            onClick={() => setSkuId(q.segment.sku.id)}
-          >
-            <span className="tick-name">
-              {q.segment.sku.model} <em>{q.segment.sku.form}</em> {q.segment.sku.memory}
-            </span>
-            <span className="tick-price">{usd(q.price)}</span>
-            <span className={`tick-chg ${trendClass(q.changePct)}`}>
-              {arrow(q.changePct)} {pct(q.changePct)}
-            </span>
-            <Sparkline points={q.history.slice(-30)} />
-          </button>
-        ))}
-      </section>
-
       <section className="hero">
         <div>
           <div className="hero-label">
-            {skuLabel(sku)} · {condition} · {region}
+            RTX 4090 · {CONDITION_LABEL[condition]} · {PACKAGING_LABEL[packaging]} · Japan
           </div>
           <div className="hero-price">
-            {usd(quote.price)}
-            <span className={`hero-chg ${trendClass(quote.changePct)}`}>
-              {arrow(quote.changePct)} {pct(quote.changePct, 2)} 1D
+            {jpy(q.value)}
+            <span className={`hero-chg ${trendClass(q.changePct)}`}>
+              {arrow(q.changePct)} {pct(q.changePct, 2)} 1D
             </span>
           </div>
         </div>
         <div className="hero-meta">
           <div>
-            <span>Listings</span>
-            <b>{quote.listings.length}</b>
+            <span>Sample (7d deals)</span>
+            <b>{q.sampleCount}</b>
           </div>
           <div>
-            <span>Units offered</span>
-            <b>{quote.totalUnits}</b>
+            <span>Active listings</span>
+            <b>{listings.length}</b>
           </div>
           <div>
-            <span>Best ask</span>
-            <b className="best">{lowest ? usd(lowest.price) : "—"}</b>
+            <span>Cheapest buy-now</span>
+            <b className="best">{cheapest ? jpy(cheapest.priceJpy) : "—"}</b>
           </div>
           <div>
-            <span>vs US</span>
-            <b className={trendClass(quote.price - usPrice)}>{pct((quote.price / usPrice - 1) * 100)}</b>
+            <span>vs Amazon new</span>
+            <b className={amazonNew === null ? "flat" : trendClass(q.value - amazonNew)}>
+              {amazonNew === null ? "—" : pct((q.value / amazonNew - 1) * 100)}
+            </b>
           </div>
         </div>
       </section>
@@ -174,97 +212,143 @@ export function App() {
               ))}
             </div>
           </div>
-          <PriceChart points={history} />
+          <PriceChart
+            points={visible.map((v) => ({ date: v.date, value: v.valueJpy, sampleCount: v.sampleCount }))}
+            deals={deals}
+            reference={amazonSame}
+          />
         </article>
 
         <article className="panel">
           <div className="panel-head">
-            <h2>Seller listings</h2>
-            <span className="panel-note">Index = median ask</span>
+            <h2>Listings</h2>
+            <div className="range">
+              <button className={book === "active" ? "seg on" : "seg"} onClick={() => setBook("active")}>
+                Active asks
+              </button>
+              <button className={book === "sold" ? "seg on" : "seg"} onClick={() => setBook("sold")}>
+                Recent deals
+              </button>
+            </div>
           </div>
-          <table className="book">
-            <thead>
-              <tr>
-                <th>Seller</th>
-                <th>Type</th>
-                <th className="num">Ask / card</th>
-                <th className="num">Qty</th>
-                <th className="num">vs Index</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quote.listings.map((l, i) => {
-                const isLow = i === 0;
-                const isMedian = i === medianIdx;
-                return (
-                  <tr key={l.seller} className={isLow ? "row-low" : isMedian ? "row-median" : ""}>
-                    <td>
-                      {l.seller}
-                      {isLow ? <span className="tag low">LOWEST</span> : null}
-                      {isMedian ? <span className="tag med">MEDIAN</span> : null}
-                    </td>
-                    <td className="muted">{l.kind}</td>
-                    <td className="num strong">{usd(l.price)}</td>
-                    <td className="num">{l.quantity}</td>
-                    <td className={`num ${trendClass(l.diffPct)}`}>{pct(l.diffPct)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={2}>Index (median)</td>
-                <td className="num strong">{usd(quote.price)}</td>
-                <td className="num">{quote.totalUnits}</td>
-                <td className="num">—</td>
-              </tr>
-            </tfoot>
-          </table>
+          <div className="book-wrap">
+            <table className="book">
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>Item</th>
+                  <th className="num">{book === "active" ? "Price" : "Closed"}</th>
+                  <th className="num">vs Index</th>
+                </tr>
+              </thead>
+              <tbody>
+                {book === "active"
+                  ? listings.map((l) => {
+                      const isLow = l.id === cheapest?.id;
+                      const isMedian = l.id === nearIndex?.id && !isLow;
+                      const diff = (l.priceJpy / q.value - 1) * 100;
+                      return (
+                        <tr key={l.id} className={isLow ? "row-low" : isMedian ? "row-median" : ""}>
+                          <td>
+                            <SourceTag id={l.sourceId} />
+                          </td>
+                          <td className="item">
+                            {l.title}
+                            {isLow ? <span className="tag low">LOWEST</span> : null}
+                            {isMedian ? <span className="tag med">≈ INDEX</span> : null}
+                            <span className="sub-note">
+                              {l.sourceId === "yahoo_auctions" ? "current bid" : l.sourceId === "amazon" ? "list price" : "ask"}
+                            </span>
+                          </td>
+                          <td className="num strong">{jpy(l.priceJpy)}</td>
+                          <td className={`num ${trendClass(diff)}`}>{pct(diff)}</td>
+                        </tr>
+                      );
+                    })
+                  : sales.map((t) => {
+                      const diff = (t.priceJpy / q.value - 1) * 100;
+                      return (
+                        <tr key={t.id}>
+                          <td>
+                            <SourceTag id={t.sourceId} />
+                          </td>
+                          <td className="item">
+                            {t.title}
+                            <span className="sub-note">
+                              {t.sourceId === "mercari" ? "sold" : "winning bid"} · {t.closedAt.slice(5)}
+                            </span>
+                          </td>
+                          <td className="num strong">{jpy(t.priceJpy)}</td>
+                          <td className={`num ${trendClass(diff)}`}>{pct(diff)}</td>
+                        </tr>
+                      );
+                    })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>Index (7-day median of deals, n={q.sampleCount})</td>
+                  <td className="num strong">{jpy(q.value)}</td>
+                  <td className="num">—</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </article>
       </section>
 
       <section className="panel">
         <div className="panel-head">
           <h2>
-            Regional spread · {skuLabel(sku)} · {condition}
+            By source · {CONDITION_LABEL[condition]} · {PACKAGING_LABEL[packaging]}
           </h2>
-          <span className="panel-note">Same configuration, different market</span>
+          <span className="panel-note">Same condition, different marketplace</span>
         </div>
         <div className="regions">
-          {regional.map((q) => {
-            const vsUs = (q.price / usPrice - 1) * 100;
+          {bySource.map((s) => {
+            const diff = s.priceJpy === null ? null : (s.priceJpy / q.value - 1) * 100;
             return (
-              <button
-                key={q.segment.region}
-                className={q.segment.region === region ? "region on" : "region"}
-                onClick={() => setRegion(q.segment.region)}
-              >
+              <div key={s.source.id} className={`region src-card-${s.source.id}`}>
                 <div className="region-top">
-                  <span className="region-name">{q.segment.region}</span>
-                  <span className={`tick-chg ${trendClass(q.changePct)}`}>{pct(q.changePct)} 1D</span>
+                  <span className="region-name">
+                    <SourceTag id={s.source.id} />
+                  </span>
+                  <span className={`tick-chg ${s.changePct === null ? "flat" : trendClass(s.changePct)}`}>
+                    {s.changePct === null ? "" : `${pct(s.changePct)} 7D`}
+                  </span>
                 </div>
-                <div className="region-price">{usd(q.price)}</div>
+                <div className="region-label">{s.label}</div>
+                <div className="region-price">{s.priceJpy === null ? "No data" : jpy(s.priceJpy)}</div>
                 <div className="bar">
-                  <div style={{ width: `${(q.price / regionalMax) * 100}%` }} />
+                  <div style={{ width: `${s.priceJpy === null ? 0 : (s.priceJpy / sourceMax) * 100}%` }} />
                 </div>
                 <div className="region-foot">
                   <span>
-                    vs US{" "}
-                    <b className={trendClass(vsUs)}>{q.segment.region === "US" ? "base" : pct(vsUs)}</b>
+                    vs Index <b className={diff === null ? "flat" : trendClass(diff)}>{diff === null ? "—" : pct(diff)}</b>
                   </span>
                   <span>
-                    {q.listings.length} sellers · {q.totalUnits} units
+                    {s.source.id === "amazon"
+                      ? `${s.sampleCount} product pages · reference only`
+                      : `${s.sampleCount} deals in 7 days`}
                   </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </section>
 
       <footer className="foot">
-        Sample data for a hackathon demo. All sellers (Kumo Hardware Exchange, Northwind GPU Brokers, ByteBay Auctions, …),
-        listings and prices are fictional and do not reflect real market prices.
+        <div>
+          SAMPLE DATA for a hackathon demo. Every listing, deal and price is fictional and generated; it is not data from Mercari,
+          Yahoo! Auctions or Amazon. {HISTORY_DAYS} days of history.
+        </div>
+        <div className="schema">
+          {tableCounts().map((t) => (
+            <span key={t.table}>
+              {t.table} <b>{t.rows.toLocaleString("en-US")}</b>
+            </span>
+          ))}
+        </div>
       </footer>
     </main>
   );

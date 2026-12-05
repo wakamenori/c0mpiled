@@ -1,21 +1,33 @@
-# GPU Resale Index — dashboard demo
+# RTX 4090 Resale Index (Japan) — dashboard demo
 
-> **SAMPLE DATA**: all sellers, listings, quantities and prices are fictional and generated deterministically. They are not real market prices.
+> **SAMPLE DATA**: every listing, deal and price is fictional and generated deterministically. It is not data from Mercari, Yahoo! Auctions or Amazon.
 
-A market-terminal style dashboard for the **secondary-market (used) price of GPU cards**, in USD per card.
-Segment = model × form factor (SXM/PCIe) × memory × condition (Like New / Used / For Parts) × region (Tokyo / US / EU).
-Index value = median ask across sellers in that segment.
+A market-terminal style dashboard for the resale price of one card, **GeForce RTX 4090**, in Japan, in JPY.
 
-The code lives in `apps/web` (Layer C), following AGENTS.md:
+- Sources (fixed): Mercari (sold price), Yahoo! Auctions (winning bid), Amazon (new / used list price).
+- Segment = condition (New / Used / Junk) × box & accessories (Any / Box + accessories / No box or missing parts).
+- Index = median of closed deals (Mercari sold + Yahoo! Auctions winning bids) over the trailing 7 days, with `sample_count`. Amazon has no closed deals; its lowest new list price is shown as the new-price reference.
 
-| Path | What |
+## Data model (`apps/web/src/modules/rtx4090-index/schema.ts`)
+
+| Table | Contents |
 |---|---|
-| `apps/web/src/modules/gpu-resale-index/market.ts` | Sample data generator + index (median) calculation. Not named `index.ts`, so it is not auto-registered as a `FactoryModule` and the Shadow baseline is unchanged. |
-| `apps/web/src/ui/App.tsx` | Dashboard: ticker, hero quote, history chart (1M/3M), seller listings, regional spread |
-| `apps/web/src/ui/gpu/*` | SVG price chart, number formatting |
-| `apps/web/src/index.css` | Styles |
+| `sources` | master, 3 fixed rows |
+| `skus` | master, 1 row (RTX 4090) |
+| `listings` | item pages per source (active / sold) |
+| `price_observations` | asks, current bids, Amazon list prices over time |
+| `transactions` | closed deals: Mercari sold, Yahoo! Auctions winning bids |
+| `index_segments` | sku × condition × packaging (JP, JPY) — 9 rows |
+| `index_values` | daily value per segment with `sample_count` |
 
-This folder only holds this note and screenshots.
+Row counts are printed in the page footer.
+
+## Code
+
+Placed in `apps/web` Layer C, following AGENTS.md:
+
+- `apps/web/src/modules/rtx4090-index/schema.ts`, `sample-data.ts` — types, sample-data generator, queries. No `index.ts`, so it is not auto-registered as a `FactoryModule` and the Shadow baseline is unchanged.
+- `apps/web/src/ui/App.tsx`, `apps/web/src/ui/gpu/*` — dashboard, SVG chart, formatting.
 
 ## Run
 
@@ -24,13 +36,11 @@ pnpm install
 pnpm --filter @c0mpiled/web exec vite --port 5200   # http://localhost:5200/
 ```
 
-Deep link for demos: `http://localhost:5200/?sku=b200-sxm&cond=Like+New&region=US&range=3M`
-(sku: h100-sxm, h100-pcie, h200-sxm, b200-sxm, a100-sxm, a100-pcie, l40s-pcie).
+Deep link: `?cond=new|used|junk&pack=any|complete|loose&range=1M|3M&book=active|sold`.
 
 ## 90-second demo path
 
-1. Open on H100 SXM 80GB · Used · Tokyo. The ticker shows every model's price and 1-day change.
-2. Click B200 in the ticker → chart, listings and regional spread all switch (B200 trending up, H100/A100 trending down).
-3. Switch Condition to For Parts → prices collapse to ~40%, sellers' asks spread wider.
-4. Click EU / US in the regional spread → Tokyo carries a premium over the US.
-5. Toggle 1M / 3M on the chart.
+1. Opens on Used · Any. Ticker shows every condition × box segment, plus the Amazon new reference.
+2. Click **New · Boxed** → chart, listings, and by-source panel all switch; compare with Amazon's list price (dashed line).
+3. Click **Junk · Loose** → the price collapses, deals scatter widely, Amazon shows no data.
+4. Toggle **Box + accessories / No box** to show the box premium; toggle 1M/3M and Active asks / Recent deals.

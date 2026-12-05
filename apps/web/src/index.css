@@ -121,3 +121,30 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .regions { grid-template-columns: 1fr; }
   .hero-meta { flex-wrap: wrap; gap: 14px; }
 }
+
+/* RTX 4090 / sources */
+.muted { color: var(--muted); font-weight: 500; }
+.tick.ref { cursor: default; border-style: dashed; }
+.tick.ref .tick-name em { color: #ff9900; }
+.src { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 3px; letter-spacing: 0.02em; white-space: nowrap; }
+.src-mercari { background: #ff4f50; color: #fff; }
+.src-yahoo_auctions { background: #7b3fe4; color: #fff; }
+.src-amazon { background: #ff9900; color: #111; }
+.book-wrap { max-height: 380px; overflow-y: auto; }
+.book td.item { white-space: normal; font-size: 13px; line-height: 1.35; }
+.sub-note { display: block; color: var(--muted); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 5px; }
+.lg-line { width: 16px; height: 3px; background: var(--amber); }
+.lg-ref { width: 16px; height: 0; border-top: 2px dashed #ff9900; }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; }
+.lg-dot.mercari, .deal.mercari { background: #ff4f50; fill: #ff4f50; }
+.lg-dot.yahoo_auctions, .deal.yahoo_auctions { background: #a77bff; fill: #a77bff; }
+.deal { opacity: 0.55; }
+.ref-line { fill: none; stroke: #ff9900; stroke-width: 1.6; stroke-dasharray: 5 4; }
+.chart-svg { --c: var(--amber) !important; }
+.region { cursor: default; }
+.region-label { color: var(--muted); font-size: 12px; }
+.src-card-amazon { border-style: dashed; }
+.schema { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin-top: 6px; font-family: ui-monospace, Menlo, monospace; }
+.schema b { color: var(--text); }
