@@ -35,8 +35,13 @@ export const MIN_SAMPLES = 5;
 export const OUTLIER_BAND = 0.5;
 
 const SOURCES: readonly Source[] = [
-  { id: "mercari", name: "メルカリ", kind: "flea_market", transactionType: "sold" },
-  { id: "yahoo_auctions", name: "ヤフオク", kind: "auction", transactionType: "winning_bid" },
+  { id: "mercari", name: "Mercari", kind: "flea_market", transactionType: "sold" },
+  {
+    id: "yahoo_auctions",
+    name: "Yahoo! Auctions",
+    kind: "auction",
+    transactionType: "winning_bid",
+  },
   { id: "amazon", name: "Amazon", kind: "retail", transactionType: null },
 ];
 
@@ -55,7 +60,7 @@ const SKU_SPECS: readonly SkuSpec[] = [
     memory: "288GB HBM3e",
     usedPrice: 6_480_000,
     drift: 0.0006,
-    variants: ["NVIDIA B300 SXM", "HGX B300 取り外し品", "B300 288GB モジュール"],
+    variants: ["NVIDIA B300 SXM", "HGX B300 pull", "B300 288GB module"],
   },
   {
     id: "b200",
@@ -63,7 +68,7 @@ const SKU_SPECS: readonly SkuSpec[] = [
     memory: "192GB HBM3e",
     usedPrice: 5_120_000,
     drift: -0.0003,
-    variants: ["NVIDIA B200 SXM", "HGX B200 取り外し品", "B200 192GB モジュール"],
+    variants: ["NVIDIA B200 SXM", "HGX B200 pull", "B200 192GB module"],
   },
   {
     id: "h200",
@@ -71,7 +76,7 @@ const SKU_SPECS: readonly SkuSpec[] = [
     memory: "141GB HBM3e",
     usedPrice: 4_260_000,
     drift: -0.0009,
-    variants: ["NVIDIA H200 SXM", "H200 NVL PCIe", "HGX H200 取り外し品"],
+    variants: ["NVIDIA H200 SXM", "H200 NVL PCIe", "HGX H200 pull"],
   },
   {
     id: "h100",
@@ -79,7 +84,7 @@ const SKU_SPECS: readonly SkuSpec[] = [
     memory: "80GB HBM3",
     usedPrice: 3_140_000,
     drift: -0.0016,
-    variants: ["NVIDIA H100 SXM5", "H100 PCIe 80GB", "HGX H100 取り外し品"],
+    variants: ["NVIDIA H100 SXM5", "H100 PCIe 80GB", "HGX H100 pull"],
   },
   {
     id: "a100",
@@ -109,7 +114,7 @@ const SKU_SPECS: readonly SkuSpec[] = [
       "MSI GAMING X TRIO",
       "MSI SUPRIM X",
       "GIGABYTE GAMING OC",
-      "玄人志向 GG-RTX4090",
+      "KUROUTOSHIKOU GG-RTX4090",
     ],
   },
 ];
@@ -206,11 +211,11 @@ function title(
   const variant = sku.variants[Math.floor(rand() * sku.variants.length)] ?? sku.name;
   const cond =
     condition === "new"
-      ? "新品未開封"
+      ? "New, sealed"
       : condition === "used"
-        ? "中古 動作確認済"
-        : "ジャンク 認識せず";
-  const box = packaging === "complete" ? "箱・付属品完備" : "本体のみ";
+        ? "Used, tested"
+        : "For parts, not detected";
+  const box = packaging === "complete" ? "with box & accessories" : "card only";
   return `${sku.name} ${variant} ${cond} ${box}`;
 }
 
@@ -249,24 +254,24 @@ const SELLER_POOL: Record<SourceId, Seller[]> = (() => {
 })();
 
 const USAGE = [
-  "自作PCで約1年使用",
-  "ゲーム用途で半年ほど使用",
-  "AI学習用に短期間使用",
-  "検証用に数回のみ使用",
-  "サーバーから取り外し",
+  "Used about a year in my own PC",
+  "Used about six months for gaming",
+  "Used briefly for AI training",
+  "Only used a few times for testing",
+  "Pulled from a server",
 ];
 const NOTES = [
-  "動作確認済みです",
-  "目立つ傷はありません",
-  "ファンの異音なし",
-  "温度も問題ありません",
-  "簡易清掃済みです",
+  "Tested and working",
+  "No visible scratches",
+  "No fan noise",
+  "Temperatures are fine",
+  "Lightly cleaned",
 ];
 const SHIP = [
-  "丁寧に梱包して発送します",
-  "おてがる配送で発送",
-  "平日2日以内に発送",
-  "緩衝材多めで発送します",
+  "Carefully packed",
+  "Ships with tracked delivery",
+  "Ships within 2 business days",
+  "Packed with extra padding",
 ];
 
 function normalDescription(rand: () => number, listingTitle: string): string {
@@ -274,12 +279,13 @@ function normalDescription(rand: () => number, listingTitle: string): string {
   const serial = Math.floor(rand() * 10_000)
     .toString()
     .padStart(4, "0");
-  return `${listingTitle}。${pickFrom(USAGE)}。${pickFrom(NOTES)}。${pickFrom(SHIP)}。シリアル末尾 ${serial}。`;
+  return `${listingTitle}. ${pickFrom(USAGE)}. ${pickFrom(NOTES)}. ${pickFrom(SHIP)}. Serial ends in ${serial}.`;
 }
 
-const SCAM_TEXT_LINE = "即購入OK。在庫が複数あります。値下げ交渉や質問はLINEで連絡ください。";
+const SCAM_TEXT_LINE =
+  "Buy now OK. Several in stock. For discounts or questions, contact me on LINE.";
 const SCAM_TEXT_TRANSFER =
-  "【大量在庫】動作確認済み・即日発送。振込なら値引きします。まとめ買い歓迎。";
+  "[Bulk stock] Tested, ships same day. Discount for bank transfer. Bulk orders welcome.";
 
 // ----------------------------------------------------------------- risk hook
 
@@ -535,7 +541,7 @@ function buildTables(sku: SkuSpec) {
         kind: "ask",
       });
     };
-    // 相場の45%・登録7日・評価0件・LINE
+    // 45% of market · account 7 days old · 0 reviews · LINE
     add({
       sourceId: "mercari",
       priceJpy: yen(market * 0.45, step("mercari")),
@@ -605,7 +611,7 @@ function buildTables(sku: SkuSpec) {
       status: "active",
       listedAt: dateFor(0),
       priceJpy: last,
-      title: `${sku.name} ${page.board} ${page.condition === "new" ? "新品" : "中古品 (Amazonマーケットプレイス)"}`,
+      title: `${sku.name} ${page.board} ${page.condition === "new" ? "New" : "Used (Amazon Marketplace)"}`,
     });
     for (const o of series) {
       observations.push({
@@ -876,10 +882,10 @@ export function sourceComparison(
         source,
         label:
           condition === "new"
-            ? "新品の最安出品価格"
+            ? "Lowest new listing price"
             : condition === "junk"
-              ? "ジャンクの出品なし"
-              : "中古の最安出品価格",
+              ? "No for-parts listings"
+              : "Lowest used listing price",
         priceJpy: last?.priceJpy ?? null,
         sampleCount: T.listings.filter(
           (l) => l.sourceId === "amazon" && matches(l, condition, packaging),
@@ -907,8 +913,7 @@ export function sourceComparison(
     const prevMed = prevKept.length > 0 ? median(prevKept) : null;
     return {
       source,
-      label:
-        source.id === "mercari" ? "売り切れ価格・直近7日の中央値" : "落札価格・直近7日の中央値",
+      label: source.id === "mercari" ? "Sold price · 7-day median" : "Winning bid · 7-day median",
       priceJpy: curMed,
       sampleCount: curKept.length,
       changePct: curMed !== null && prevMed !== null ? (curMed / prevMed - 1) * 100 : null,

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { jpy } from "./format.js";
+import { jpy, shortDate } from "./format.js";
 
 export interface ChartPoint {
   readonly date: string;
@@ -16,11 +16,6 @@ function niceStep(span: number): number {
   const mag = 10 ** Math.floor(Math.log10(raw));
   const n = raw / mag;
   return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
-}
-
-function dateLabel(date: string): string {
-  const [, m, d] = date.split("-");
-  return `${Number(m)}/${Number(d)}`;
 }
 
 export function PriceChart({ points }: { points: readonly ChartPoint[] }) {
@@ -60,7 +55,7 @@ export function PriceChart({ points }: { points: readonly ChartPoint[] }) {
       onMouseMove={onMove}
       onMouseLeave={() => setHover(null)}
       role="img"
-      aria-label="相場の推移"
+      aria-label="Market price history"
     >
       <defs>
         <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
@@ -79,7 +74,7 @@ export function PriceChart({ points }: { points: readonly ChartPoint[] }) {
       {points.map((p, i) =>
         i % labelEvery === 0 && i > 0 ? (
           <text key={p.date} x={x(i)} y={H - 6} className="axis-label" textAnchor="middle">
-            {dateLabel(p.date)}
+            {shortDate(p.date)}
           </text>
         ) : null,
       )}
@@ -120,7 +115,7 @@ export function PriceChart({ points }: { points: readonly ChartPoint[] }) {
             y={PAD.top + 14}
             className="hover-label"
           >
-            {dateLabel(hovered.date)}　{jpy(hovered.value)}　成約{hovered.sampleCount}件
+            {shortDate(hovered.date)} · {jpy(hovered.value)} · {hovered.sampleCount} sales
           </text>
         </g>
       ) : null}
