@@ -159,7 +159,11 @@ async function executeJob(req) {
       await runCmd("git", ["checkout", "-b", req.branch], workdir, gitEnv);
     }
 
-    await runCmd("pnpm", ["install", "--frozen-lockfile"], workdir, gitEnv);
+    try {
+      await runCmd("pnpm", ["install", "--frozen-lockfile"], workdir, gitEnv);
+    } catch {
+      await runCmd("pnpm", ["install", "--no-frozen-lockfile"], workdir, gitEnv);
+    }
 
     const prompt = buildClaudePrompt(req, workdir);
     const claudeResult = await runCmd(
