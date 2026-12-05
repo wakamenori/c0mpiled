@@ -9,5 +9,4 @@ factory/reports/*.json
 factory/reports/*.md
 !factory/reports/.gitkeep
 factory/worker/.pstack/
-.pstack-repo/
 .DS_Store

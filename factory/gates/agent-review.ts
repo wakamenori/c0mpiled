@@ -1,7 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { resolve } from "node:path";
 import { repoRoot } from "./policy-engine.js";
 import type {
   AgentReviewFinding,
@@ -13,97 +10,44 @@ import type {
 interface SeatSpec {
   readonly id: "simplicity-unslop" | "adversarial-spec" | "blast-radius-boundary";
   readonly title: string;
-  readonly pstackSkills: readonly string[];
-  readonly fallbackRubric: string;
+  readonly principles: readonly string[];
+  readonly rubric: string;
 }
 
 const REVIEW_SEATS: readonly SeatSpec[] = [
   {
     id: "simplicity-unslop",
-    title: "Simplicity & Unslop (native pstack)",
-    pstackSkills: [
-      "principle-laziness-protocol",
-      "principle-minimize-reader-load",
-      "no-comments",
-      "unslop",
-    ],
-    fallbackRubric:
-      "Audit the diff under Laziness Protocol, Minimize Reader Load, Subtract Before You Add, and no-comments. Flag unnecessary abstractions, one-caller wrappers, redundant comments, or dead code.",
+    title: "Simplicity & Unslop",
+    principles: ["laziness-protocol", "minimize-reader-load", "no-redundant-comments", "unslop"],
+    rubric:
+      "Audit the diff under Laziness Protocol, Minimize Reader Load, Subtract Before You Add, and no redundant comments. Flag unnecessary abstractions, one-caller wrappers, redundant comments, or dead code.",
   },
   {
     id: "adversarial-spec",
-    title: "Adversarial & Spec (native pstack)",
-    pstackSkills: [
-      "principle-test-behavior-not-implementation",
-      "principle-fix-root-causes",
+    title: "Adversarial & Spec",
+    principles: [
+      "test-behavior-not-implementation",
+      "fix-root-causes",
       "typescript-best-practices",
     ],
-    fallbackRubric:
+    rubric:
       "Audit the diff adversarially for edge-case bugs, band-aid guards hiding root causes, tautology tests, or unmet acceptance criteria.",
   },
   {
     id: "blast-radius-boundary",
-    title: "Blast Radius & Boundary (native pstack)",
-    pstackSkills: [
-      "blast-radius",
-      "principle-boundary-discipline",
-      "principle-make-operations-idempotent",
-    ],
-    fallbackRubric:
+    title: "Blast Radius & Boundary",
+    principles: ["blast-radius", "boundary-discipline", "idempotency"],
+    rubric:
       "Audit the diff for hidden coupling, contract drift, non-idempotent side effects on retries, or unintended blast radius across modules.",
   },
 ];
 
-function resolvePstackRoot(): string | null {
-  const candidates = [process.env["PSTACK_ROOT"], resolve(homedir(), ".gemini/pstack")].filter(
-    (p): p is string => Boolean(p),
-  );
-
-  for (const candidate of candidates) {
-    if (existsSync(resolve(candidate, "skills/poteto-mode/SKILL.md"))) {
-      return candidate;
-    }
-  }
-  return null;
-}
-
-function loadPstackSkills(
-  pstackRoot: string | null,
-  skillNames: readonly string[],
-): { loadedNames: string[]; combinedText: string } {
-  if (!pstackRoot) {
-    return { loadedNames: [], combinedText: "" };
-  }
-
-  const loadedNames: string[] = [];
-  const sections: string[] = [];
-
-  for (const name of skillNames) {
-    const skillPath = resolve(pstackRoot, "skills", name, "SKILL.md");
-    if (!existsSync(skillPath)) continue;
-    const raw = readFileSync(skillPath, "utf8").trim();
-    loadedNames.push(name);
-    sections.push(`=== pstack skill: ${name} ===\n${raw}`);
-  }
-
-  return {
-    loadedNames,
-    combinedText: sections.join("\n\n"),
-  };
-}
-
-function buildPrompt(
-  seat: SeatSpec,
-  pstackText: string,
-  diff: string,
-  contextText: string,
-): string {
-  const guidance = pstackText || seat.fallbackRubric;
+function buildPrompt(seat: SeatSpec, diff: string, contextText: string): string {
   return [
     `You are Seat "${seat.id}" (${seat.title}) on an independent Software Factory Review Panel.`,
     "",
-    "--- AUTHORITATIVE PSTACK SKILLS / RUBRIC ---",
-    guidance,
+    "--- REVIEW RUBRIC ---",
+    seat.rubric,
     "",
     "--- OUTPUT RULES ---",
     "- Judge strictly on concrete evidence from the diff. Never invent files or lines.",
@@ -259,14 +203,11 @@ export async function runAgentReviewPanel(options?: {
   contextText?: string;
   mockCritical?: boolean;
 }): Promise<{ check: GateCheckResult; report: AgentReviewReport }> {
-  const pstackRoot = resolvePstackRoot();
-
   if (options?.mockCritical) {
-    const { loadedNames } = loadPstackSkills(pstackRoot, REVIEW_SEATS[1]?.pstackSkills ?? []);
     const seat: AgentReviewSeatResult = {
       seat: "adversarial-spec",
       provider: "mock",
-      loadedPstackSkills: loadedNames,
+      loadedPstackSkills: [...(REVIEW_SEATS[1]?.principles ?? [])],
       verdict: "request_changes",
       summary: "Simulated critical finding for local verification.",
       findings: [
@@ -290,7 +231,7 @@ export async function runAgentReviewPanel(options?: {
         name: "agent-review-panel",
         passed: false,
         severity: "warning",
-        summary: `Agent Review Panel found 1 critical issue (mock mode, pstack=${pstackRoot ? "loaded" : "fallback"}).`,
+        summary: "Agent Review Panel found 1 critical issue (mock mode).",
         details: [
           `[adversarial-spec] apps/web/src/modules/sample-alpha/index.ts (Fix Root Causes): Simulated critical defect detected by adversarial seat.`,
         ],
@@ -315,7 +256,7 @@ export async function runAgentReviewPanel(options?: {
         name: "agent-review-panel",
         passed: true,
         severity: "info",
-        summary: `Agent Review Panel skipped (no API key; pstack=${pstackRoot ? "detected" : "not-found"}).`,
+        summary: "Agent Review Panel skipped (no API key).",
       },
       report,
     };
@@ -341,25 +282,24 @@ export async function runAgentReviewPanel(options?: {
 
   const seats = await Promise.all(
     REVIEW_SEATS.map(async (seat, idx): Promise<AgentReviewSeatResult> => {
-      const { loadedNames, combinedText } = loadPstackSkills(pstackRoot, seat.pstackSkills);
-      const prompt = buildPrompt(seat, combinedText, diff, options?.contextText ?? "");
+      const prompt = buildPrompt(seat, diff, options?.contextText ?? "");
       const useGemini = Boolean(geminiKey) && (!anthropicKey || idx % 2 === 1);
 
       try {
         if (useGemini && geminiKey) {
           const raw = await callGemini(geminiKey, prompt);
-          return normalizeSeatResult(seat, "gemini", loadedNames, raw);
+          return normalizeSeatResult(seat, "gemini", seat.principles, raw);
         }
         if (anthropicKey) {
           const raw = await callAnthropic(anthropicKey, prompt);
-          return normalizeSeatResult(seat, "anthropic", loadedNames, raw);
+          return normalizeSeatResult(seat, "anthropic", seat.principles, raw);
         }
         throw new Error("No LLM provider key available");
       } catch (err) {
         return {
           seat: seat.id,
           provider: useGemini ? "gemini" : "anthropic",
-          loadedPstackSkills: loadedNames,
+          loadedPstackSkills: seat.principles,
           verdict: "approve",
           summary: `Provider call failed (${err instanceof Error ? err.message : String(err)}); non-blocking fallback.`,
           findings: [],
@@ -388,7 +328,7 @@ export async function runAgentReviewPanel(options?: {
       passed,
       severity: passed ? "info" : "warning",
       summary: passed
-        ? `All ${seats.length} review panel seats approved (0 critical findings, pstack=${pstackRoot ? "native" : "fallback"}).`
+        ? `All ${seats.length} review panel seats approved (0 critical findings).`
         : `Agent Review Panel raised ${criticalFindings.length} critical finding(s).`,
       details: criticalFindings.length > 0 ? criticalFindings : undefined,
     },

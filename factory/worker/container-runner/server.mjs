@@ -6,9 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const PORT = Number(process.env.PORT ?? "8080");
-const PSTACK_ROOT = process.env.PSTACK_ROOT ?? "/opt/pstack";
 
-function runCmd(cmd, args, cwd, env) {
+function runCmd(cmd, args, cwd, env, streamLogs = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd,
@@ -17,8 +16,14 @@ function runCmd(cmd, args, cwd, env) {
     });
     const stdoutChunks = [];
     const stderrChunks = [];
-    child.stdout.on("data", (chunk) => stdoutChunks.push(chunk));
-    child.stderr.on("data", (chunk) => stderrChunks.push(chunk));
+    child.stdout.on("data", (chunk) => {
+      stdoutChunks.push(chunk);
+      if (streamLogs) process.stdout.write(chunk);
+    });
+    child.stderr.on("data", (chunk) => {
+      stderrChunks.push(chunk);
+      if (streamLogs) process.stderr.write(chunk);
+    });
     child.on("error", reject);
     child.on("close", (code) => {
       const stdout = Buffer.concat(stdoutChunks).toString("utf8").trim();
@@ -42,11 +47,11 @@ function buildClaudePrompt(req, workdir) {
   try {
     kickoff = readFileSync(join(workdir, kickoffFile), "utf8");
   } catch {
-    kickoff = `Read ${PSTACK_ROOT}/skills/poteto-mode/SKILL.md and AGENTS.md before anything else.`;
+    kickoff = "Read AGENTS.md before anything else and obey all Factory Trust Boundaries.";
   }
 
   const sections = [
-    kickoff.replaceAll("$PSTACK_ROOT", PSTACK_ROOT),
+    kickoff,
     "",
     `## Target Issue #${req.issueNumber}: ${req.issueTitle}`,
     req.issueBody || "(empty body)",
@@ -143,7 +148,6 @@ async function executeJob(req) {
     GH_TOKEN: req.githubToken,
     GITHUB_TOKEN: req.githubToken,
     ANTHROPIC_API_KEY: req.anthropicApiKey,
-    PSTACK_ROOT,
   };
 
   try {
@@ -166,11 +170,15 @@ async function executeJob(req) {
     }
 
     const prompt = buildClaudePrompt(req, workdir);
+    console.log(
+      `[factory-sandbox] running claude for issue #${req.issueNumber} (attempt ${req.attempt})`,
+    );
     const claudeResult = await runCmd(
       "claude",
       ["-p", prompt, "--dangerously-skip-permissions", "--output-format", "text"],
       workdir,
       gitEnv,
+      true,
     );
 
     let prNumber = req.prNumber ?? null;

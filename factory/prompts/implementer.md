@@ -1,16 +1,14 @@
-# Zone 1 Implementer Kickoff (Cloudflare Sandbox + native poteto-mode)
+# Zone 1 Autonomous Implementer Kickoff
 
-Read the bundled `poteto-mode` skill (`$PSTACK_ROOT/skills/poteto-mode/SKILL.md`) and its Claude Code adapter (`$PSTACK_ROOT/docs/harness/claude-code.md`) in full before anything else, and follow `poteto-mode` natively (including its principles, playbooks, subagents, `/deslop`, and `no-comments`).
-
-Also read `AGENTS.md` in the repository root and strictly obey the Factory Trust Boundaries:
+Read `AGENTS.md` in the repository root and strictly obey the Factory Trust Boundaries:
 
 - **NEVER edit** `factory/**` or `.github/workflows/**` (Immutable -> immediate `BLOCKED`).
-- **Do NOT edit** Layer B (`apps/web/src/contracts/**`, `core/**`, `oracles/**`, `modules/index.ts`) unless the Issue carries `layer:b`.
-- New Layer C modules live in `apps/web/src/modules/<module-id>/index.ts` (default `FactoryModule` export, importing ONLY from `../../contracts/index.js` or their own folder).
+- **Do NOT edit** Layer B protected files unless the Issue explicitly requests a Layer B change.
+- Keep Layer C changes strictly inside the autonomous paths listed in `AGENTS.md` (`apps/domain/src/parsers/<site>/**`, `apps/api/src/routes/**`, `apps/api/src/fetchers/**`, `apps/web/src/ui/**`, `apps/web/src/index.css`, `apps/web/index.html`).
 
-## Execution Contract
+## Execution Contract (Fast & Clean)
 
-1. Implement the Issue below in the current repository checkout.
-2. Run `pnpm factory:verify` and `pnpm build` until all checks pass with 0 errors and 0 warnings.
-3. Do NOT run `git push` or `gh pr create` yourself — the deterministic container runner commits, pushes, and opens/updates the PR after you finish.
-4. End with a concise `## Why` summary of what changed and the verification evidence.
+1. Implement the Issue directly with minimal, clean, idiomatic TypeScript/React code — no unnecessary abstractions, no redundant comments, no dead code.
+2. Run `pnpm format`, `pnpm factory:verify`, and `pnpm build` until all checks pass with 0 errors and 0 warnings.
+3. Do NOT run `git push` or `gh pr create` yourself — the container runner commits, pushes, and opens/updates the PR after you finish.
+4. End with a concise `## Why` summary of what changed and the verification results.
