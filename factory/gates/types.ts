@@ -72,6 +72,7 @@ export interface AgentReviewReport {
   readonly mode: "live" | "mock" | "skipped_no_api_key" | "skipped_empty_diff";
   readonly passed: boolean;
   readonly criticalCount: number;
+  readonly warningCount: number;
   readonly seats: readonly AgentReviewSeatResult[];
 }
 

@@ -22,6 +22,7 @@
     "factory:shadow": "pnpm --filter @c0mpiled/factory gate:shadow",
     "factory:review": "pnpm --filter @c0mpiled/factory gate:review",
     "factory:evaluate": "pnpm --filter @c0mpiled/factory gate:evaluate",
+    "factory:approve": "bash factory/scripts/approve-pr.sh",
     "factory:verify": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm deadcode && pnpm test && pnpm factory:boundaries && pnpm factory:prove && pnpm factory:shadow"
   },
   "devDependencies": {

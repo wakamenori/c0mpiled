@@ -9,6 +9,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  statuses: write
 
 jobs:
   verify:
@@ -72,6 +73,21 @@ jobs:
         run: pnpm build
 
       # --- Verify Layer 3 + Aggregation: Boundaries, Z3 (6 theorems), Shadow, Agent Review Panel & Evidence Bundle ---
+      - name: Collect linked issue for review context
+        id: issue
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          ISSUE_FILE="$RUNNER_TEMP/issue-context.md"
+          ISSUE_NUM=$(echo "$HEAD_REF" | sed -n 's/^factory\/issue-\([0-9][0-9]*\)$/\1/p')
+          if [ -n "$ISSUE_NUM" ]; then
+            gh issue view "$ISSUE_NUM" --json number,title,body \
+              --jq '"#\(.number) \(.title)\n\n\(.body)"' > "$ISSUE_FILE"
+          fi
+          echo "file=$ISSUE_FILE" >> "$GITHUB_OUTPUT"
+
       - name: Install Claude Code CLI for 3-Seat Review Panel
         run: npm install -g @anthropic-ai/claude-code
 
@@ -90,7 +106,8 @@ jobs:
             --base "${{ steps.diff.outputs.base_sha }}" \
             --static-qa "$STATIC_STATUS" \
             --oracles "$ORACLE_STATUS" \
-            --empirical "$EMPIRICAL_STATUS"
+            --empirical "$EMPIRICAL_STATUS" \
+            --issue-file "${{ steps.issue.outputs.file }}"
 
       - name: Extract Verdict
         id: verdict
@@ -132,6 +149,21 @@ jobs:
               console.log("Notified Factory Worker:", r.status);
             });
           '
+
+      # Required by the main ruleset. HUMAN_APPROVAL stays pending until `pnpm factory:approve <pr>`.
+      - name: Publish human-approval commit status
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "${{ steps.verdict.outputs.verdict }}" in
+            AUTO_MERGE) STATE=success; DESC="Auto-merge: all gates passed" ;;
+            HUMAN_APPROVAL) STATE=pending; DESC="Awaiting human approval of the Evidence Bundle" ;;
+            *) STATE=failure; DESC="Blocked by factory gates" ;;
+          esac
+          gh api "repos/${{ github.repository }}/statuses/$HEAD_SHA" \
+            -f state="$STATE" -f context="factory/human-approval" -f description="$DESC"
 
       - name: Apply Verdict Action (BLOCKED / HUMAN_APPROVAL / AUTO_MERGE)
         if: github.event_name == 'pull_request'

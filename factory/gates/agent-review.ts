@@ -20,7 +20,7 @@ const REVIEW_SEATS: readonly SeatSpec[] = [
     title: "Simplicity & Unslop",
     principles: ["laziness-protocol", "minimize-reader-load", "no-redundant-comments", "unslop"],
     rubric:
-      "Audit the diff under Laziness Protocol, Minimize Reader Load, Subtract Before You Add, and no redundant comments. Flag unnecessary abstractions, one-caller wrappers, redundant comments, or dead code.",
+      "Audit the diff under Laziness Protocol, Minimize Reader Load, Subtract Before You Add, and no redundant comments. Flag unnecessary abstractions, one-caller wrappers, redundant comments, dead code, logic that duplicates code already in the repository, and superseded code the diff leaves in place.",
   },
   {
     id: "adversarial-spec",
@@ -31,7 +31,7 @@ const REVIEW_SEATS: readonly SeatSpec[] = [
       "typescript-best-practices",
     ],
     rubric:
-      "Audit the diff adversarially for edge-case bugs, band-aid guards hiding root causes, tautology tests, or unmet acceptance criteria.",
+      "Audit the diff adversarially for edge-case bugs, band-aid guards hiding root causes, tautology tests, placeholder or fallback data that hides a missing implementation, and acceptance criteria from the issue or product spec that the diff does not meet.",
   },
   {
     id: "blast-radius-boundary",
@@ -51,11 +51,12 @@ function buildPrompt(seat: SeatSpec, diff: string, contextText: string): string 
     "",
     "--- OUTPUT RULES ---",
     "- Judge strictly on concrete evidence from the diff. Never invent files or lines.",
+    "- You may read files in the working directory (start with AGENTS.md) to check the diff against existing code and conventions.",
     "- Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
     `{"verdict":"approve"|"request_changes","summary":"1-2 concise sentences","findings":[{"severity":"critical"|"warning"|"info","file":"path/to/file.ts","principle":"principle name","evidence":"exact code/scenario evidence","recommendation":"concrete fix"}]}`,
     "- Set verdict to 'request_changes' ONLY if there is at least one 'critical' finding with concrete file & evidence.",
     "",
-    "--- CONTEXT / ISSUE ---",
+    "--- CONTEXT (ISSUE + PRODUCT SPEC) ---",
     contextText || "(No issue body supplied)",
     "",
     "--- GIT DIFF ---",
@@ -157,8 +158,8 @@ function callClaudeCode(apiKey: string, prompt: string): Promise<string> {
     const stderrChunks: Buffer[] = [];
     const timer = setTimeout(() => {
       child.kill("SIGTERM");
-      reject(new Error("Claude Code review timed out after 180s"));
-    }, 180_000);
+      reject(new Error("Claude Code review timed out after 300s"));
+    }, 300_000);
 
     child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
@@ -218,6 +219,7 @@ export async function runAgentReviewPanel(options?: {
       mode: "mock",
       passed: false,
       criticalCount: 1,
+      warningCount: 0,
       seats: [seat],
     };
     return {
@@ -242,6 +244,7 @@ export async function runAgentReviewPanel(options?: {
       mode: "skipped_no_api_key",
       passed: true,
       criticalCount: 0,
+      warningCount: 0,
       seats: [],
     };
     return {
@@ -260,6 +263,7 @@ export async function runAgentReviewPanel(options?: {
       mode: "skipped_empty_diff",
       passed: true,
       criticalCount: 0,
+      warningCount: 0,
       seats: [],
     };
     return {
@@ -302,29 +306,48 @@ export async function runAgentReviewPanel(options?: {
     }),
   );
 
-  const criticalFindings = seats.flatMap((s) =>
-    s.findings
-      .filter((f) => f.severity === "critical")
-      .map((f) => `[${s.seat}/${s.provider}] ${f.file} (${f.principle}): ${f.evidence}`),
-  );
+  return aggregateSeatResults(seats);
+}
 
-  const passed = criticalFindings.length === 0;
+/** Warnings across all seats at or above this count escalate the PR to HUMAN_APPROVAL. */
+export const WARNING_ESCALATION_THRESHOLD = 2;
+
+export function aggregateSeatResults(seats: readonly AgentReviewSeatResult[]): {
+  check: GateCheckResult;
+  report: AgentReviewReport;
+} {
+  const findingsOf = (severity: AgentReviewFinding["severity"]) =>
+    seats.flatMap((s) =>
+      s.findings
+        .filter((f) => f.severity === severity)
+        .map(
+          (f) => `[${s.seat}/${s.provider}] ${severity} ${f.file} (${f.principle}): ${f.evidence}`,
+        ),
+    );
+  const criticalFindings = findingsOf("critical");
+  const warningFindings = findingsOf("warning");
+
+  const tooManyWarnings = warningFindings.length >= WARNING_ESCALATION_THRESHOLD;
+  const passed = criticalFindings.length === 0 && !tooManyWarnings;
   const report: AgentReviewReport = {
     mode: "live",
     passed,
     criticalCount: criticalFindings.length,
+    warningCount: warningFindings.length,
     seats,
   };
+
+  const summary = passed
+    ? `All ${seats.length} review panel seats approved (0 critical, ${warningFindings.length} warning).`
+    : `Agent Review Panel raised ${criticalFindings.length} critical and ${warningFindings.length} warning finding(s) (warning threshold ${WARNING_ESCALATION_THRESHOLD}).`;
 
   return {
     check: {
       name: "agent-review-panel",
       passed,
       severity: passed ? "info" : "warning",
-      summary: passed
-        ? `All ${seats.length} review panel seats approved (0 critical findings).`
-        : `Agent Review Panel raised ${criticalFindings.length} critical finding(s).`,
-      details: criticalFindings.length > 0 ? criticalFindings : undefined,
+      summary,
+      details: passed ? undefined : [...criticalFindings, ...warningFindings],
     },
     report,
   };

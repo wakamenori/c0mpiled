@@ -85,7 +85,7 @@ export function decideVerdict(input: VerdictInput): {
   }
   if (!input.agentReviewPassed) {
     humanReasons.push(
-      "Multi-perspective Agent Review Panel raised critical evidence-backed finding(s).",
+      "Agent Review Panel raised a critical finding or reached the warning threshold.",
     );
   }
   if (!input.hasChangedFiles) {

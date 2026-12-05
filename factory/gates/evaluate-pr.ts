@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runAgentReviewPanel } from "./agent-review.js";
 import { runBoundaryCheck } from "./check-boundaries.js";
@@ -38,6 +38,22 @@ function getChangedFilesFromGit(baseRef: string): string[] {
   } catch {
     return [];
   }
+}
+
+function readIfPresent(path: string): string {
+  return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+}
+
+function buildReviewContext(issueFile: string | undefined): string {
+  const issue = issueFile ? readIfPresent(resolve(issueFile)) : "";
+  const spec = readIfPresent(resolve(repoRoot(), "docs/product-spec.md"));
+  return [
+    "## Issue",
+    issue || "(No issue linked to this PR)",
+    "",
+    "## Product spec (docs/product-spec.md)",
+    spec || "(Product spec not found)",
+  ].join("\n");
 }
 
 function renderEvidenceMarkdown(bundle: EvidenceBundle): string {
@@ -96,6 +112,17 @@ function renderEvidenceMarkdown(bundle: EvidenceBundle): string {
           `| \`${s.seat}\` | \`${s.provider}\` | ${s.verdict === "approve" ? "✅ Approve" : "⚠️ Request Changes"} | ${s.summary} |`,
       ),
     );
+    const findings = bundle.agentReview.seats.flatMap((s) =>
+      s.findings
+        .filter((f) => f.severity !== "info")
+        .map(
+          (f) =>
+            `- **${f.severity}** [${s.seat}] \`${f.file}\`: ${f.evidence} → ${f.recommendation}`,
+        ),
+    );
+    if (findings.length > 0) {
+      lines.push("", "#### Review Findings", ...findings);
+    }
   }
 
   lines.push(
@@ -133,6 +160,7 @@ async function main() {
   const shadow = await runShadowComparison();
   const agentReview = await runAgentReviewPanel({
     baseRef,
+    contextText: buildReviewContext(getArgValue("--issue-file")),
     mockCritical: mockReviewCritical,
   });
 
