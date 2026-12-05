@@ -72,6 +72,9 @@ jobs:
         run: pnpm build
 
       # --- Verify Layer 3 + Aggregation: Boundaries, Z3 (6 theorems), Shadow, Agent Review Panel & Evidence Bundle ---
+      - name: Install Claude Code CLI for 3-Seat Review Panel
+        run: npm install -g @anthropic-ai/claude-code
+
       - name: Layer 3 & Verdict — Evaluate PR & Generate Evidence Bundle
         id: evaluate
         continue-on-error: true

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { repoRoot } from "./policy-engine.js";
 import type {
   AgentReviewFinding,
@@ -145,58 +145,38 @@ function normalizeSeatResult(
   };
 }
 
-async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
-  const model = process.env["FACTORY_REVIEW_ANTHROPIC_MODEL"] ?? "claude-opus-5-5";
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 8192,
-      messages: [{ role: "user", content: prompt }],
-    }),
+function callClaudeCode(apiKey: string, prompt: string): Promise<string> {
+  const model = process.env["FACTORY_REVIEW_CLAUDE_MODEL"] ?? "claude-opus-5-5";
+  return new Promise((resolve, reject) => {
+    const child = spawn("claude", ["-p", prompt, "--model", model, "--output-format", "text"], {
+      cwd: repoRoot(),
+      env: { ...process.env, ANTHROPIC_API_KEY: apiKey },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    const timer = setTimeout(() => {
+      child.kill("SIGTERM");
+      reject(new Error("Claude Code review timed out after 180s"));
+    }, 180_000);
+
+    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8").trim();
+      const stderr = Buffer.concat(stderrChunks).toString("utf8").trim();
+      if (code === 0) {
+        resolve(stdout || "{}");
+      } else {
+        reject(new Error(`claude exited (${code}): ${(stderr || stdout).slice(0, 300)}`));
+      }
+    });
   });
-
-  if (!res.ok) {
-    const errText = (await res.text()).slice(0, 300);
-    throw new Error(`Anthropic API HTTP ${res.status}: ${errText}`);
-  }
-
-  const data = (await res.json()) as {
-    content?: Array<{ type: string; text?: string }>;
-  };
-  return data.content?.find((c) => c.type === "text")?.text ?? "{}";
-}
-
-async function callGemini(apiKey: string, prompt: string): Promise<string> {
-  const model = process.env["FACTORY_REVIEW_GEMINI_MODEL"] ?? "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Gemini API HTTP ${res.status}`);
-  }
-
-  const data = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
 }
 
 function getDiffText(baseRef?: string): string {
@@ -255,10 +235,9 @@ export async function runAgentReviewPanel(options?: {
   }
 
   const anthropicKey = process.env["ANTHROPIC_API_KEY"];
-  const geminiKey = process.env["GEMINI_API_KEY"];
   const diff = getDiffText(options?.baseRef);
 
-  if (!anthropicKey && !geminiKey) {
+  if (!anthropicKey) {
     const report: AgentReviewReport = {
       mode: "skipped_no_api_key",
       passed: true,
@@ -270,7 +249,7 @@ export async function runAgentReviewPanel(options?: {
         name: "agent-review-panel",
         passed: true,
         severity: "info",
-        summary: "Agent Review Panel skipped (no API key).",
+        summary: "Agent Review Panel skipped (no ANTHROPIC_API_KEY).",
       },
       report,
     };
@@ -295,35 +274,27 @@ export async function runAgentReviewPanel(options?: {
   }
 
   const seats = await Promise.all(
-    REVIEW_SEATS.map(async (seat, idx): Promise<AgentReviewSeatResult> => {
+    REVIEW_SEATS.map(async (seat): Promise<AgentReviewSeatResult> => {
       const prompt = buildPrompt(seat, diff, options?.contextText ?? "");
-      const useGemini = Boolean(geminiKey) && (!anthropicKey || idx % 2 === 1);
 
       try {
-        if (useGemini && geminiKey) {
-          const raw = await callGemini(geminiKey, prompt);
-          return normalizeSeatResult(seat, "gemini", seat.principles, raw);
-        }
-        if (anthropicKey) {
-          const raw = await callAnthropic(anthropicKey, prompt);
-          return normalizeSeatResult(seat, "anthropic", seat.principles, raw);
-        }
-        throw new Error("No LLM provider key available");
+        const raw = await callClaudeCode(anthropicKey, prompt);
+        return normalizeSeatResult(seat, "claude-code", seat.principles, raw);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         return {
           seat: seat.id,
-          provider: useGemini ? "gemini" : "anthropic",
+          provider: "claude-code",
           loadedPstackSkills: seat.principles,
           verdict: "request_changes",
-          summary: `Provider call failed (${message}); fail-closed.`,
+          summary: `Claude Code review failed (${message}); fail-closed.`,
           findings: [
             {
               severity: "critical",
               file: "(review-panel)",
               principle: "fail-closed-review",
               evidence: message,
-              recommendation: "Fix review provider error and re-run CI.",
+              recommendation: "Fix Claude Code review error and re-run CI.",
             },
           ],
         };
