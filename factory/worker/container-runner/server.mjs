@@ -252,7 +252,7 @@ async function executeJob(req) {
 const server = createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, pstackRoot: PSTACK_ROOT }));
+    res.end(JSON.stringify({ ok: true }));
     return;
   }
 
@@ -301,5 +301,12 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`c0mpiled sandbox runner listening on :${PORT} (PSTACK_ROOT=${PSTACK_ROOT})`);
+  console.log(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      component: "sandbox-runner",
+      event: "listening",
+      port: PORT,
+    }),
+  );
 });
