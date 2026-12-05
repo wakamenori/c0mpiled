@@ -1,64 +1,106 @@
-import { GpuSelector } from "./GpuSelector.js";
-import { ListingsSection, OUTLIER_BAND } from "./ListingsSection.js";
-import { MarketHero } from "./MarketHero.js";
+import { shortDate } from "./format.js";
+import { CONDITIONS, SKU_NAMES, SKU_ORDER } from "./labels.js";
+import { ListingFeed } from "./ListingFeed.js";
+import { MarketSummary } from "./MarketSummary.js";
+import { PriceCheck } from "./PriceCheck.js";
 import { PriceHistory } from "./PriceChart.js";
-import { PriceRangeChecker } from "./PriceRangeChecker.js";
-import { SourceComparison } from "./SourceComparison.js";
+import { RecentSales, SitePrices } from "./SoldEvidence.js";
 import { useResaleData } from "./useResaleData.js";
-
-const MIN_SAMPLES = 5;
 
 export function ResaleApp() {
   const d = useResaleData();
   const v = d.view;
-  const title = `${d.name} ${d.seg.label} market price`;
+  const condition = CONDITIONS.find((c) => c.id === d.condition)?.label ?? "";
+  const name = `${condition.toLowerCase()} ${SKU_NAMES[d.sku]}`;
+
   return (
-    <main className="resale-page">
-      <GpuSelector
-        skuId={d.skuId}
-        segId={d.seg.id}
-        asOfDate={v?.asOfDate ?? null}
-        onSku={d.setSkuId}
-        onSeg={d.setSegId}
-      />
-      {v ? (
-        <>
-          <MarketHero title={title} quote={v.quote} change3m={v.change3m} amazonNew={v.amazonNew}>
-            {v.band ? (
-              <PriceRangeChecker
-                band={v.band}
-                market={v.quote.value}
-                checkText={d.checkText}
-                onCheckText={d.setCheckText}
+    <>
+      <header className="topbar">
+        <div className="wrap bar">
+          <div className="logo">
+            GPU <span>Price Finder</span>
+          </div>
+          <div className="sample">SAMPLE DATA</div>
+          <div className="meta">
+            {v ? `Updated ${shortDate(v.asOfDate)} · ` : ""}listings from Mercari, Yahoo! Auctions
+            &amp; Amazon
+          </div>
+        </div>
+      </header>
+
+      <main className="wrap">
+        <div className="picker">
+          <nav className="chips" aria-label="GPU model">
+            {SKU_ORDER.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={id === d.sku ? "chip on" : "chip"}
+                aria-pressed={id === d.sku}
+                onClick={() => d.setSku(id)}
+              >
+                {SKU_NAMES[id]}
+              </button>
+            ))}
+          </nav>
+          <div className="seg" role="group" aria-label="Condition">
+            {CONDITIONS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={c.id === d.condition ? "on" : ""}
+                aria-pressed={c.id === d.condition}
+                onClick={() => d.setCondition(c.id)}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {v ? (
+          <>
+            <MarketSummary view={v} title={`${condition} ${SKU_NAMES[d.sku]}`} />
+            <div className="layout">
+              <ListingFeed
+                listings={v.listings}
+                riskyListings={v.riskyListings}
+                market={v.market}
+                name={name}
               />
-            ) : null}
-          </MarketHero>
-          <PriceHistory points={v.points} range={d.range} onRange={d.setRange} />
-          <ListingsSection quote={v.quote} sales={v.sales} listings={v.listings} />
-          <SourceComparison bySource={v.bySource} market={v.quote.value} />
-        </>
-      ) : (
-        <MarketHero title={title} quote={null} change3m={0} amazonNew={null}>
-          <p className="hint" role="status">
+              <aside className="side">
+                <PriceHistory
+                  points={v.points}
+                  conditionLabel={condition}
+                  range={d.range}
+                  onRange={d.setRange}
+                />
+                <RecentSales sales={v.sales} />
+                <SitePrices sites={v.sites} />
+                <PriceCheck market={v.market} />
+              </aside>
+            </div>
+          </>
+        ) : (
+          <p className="status card" role="status">
             {d.loading
               ? "Loading market data…"
-              : d.error
+              : d.failed
                 ? "Market data is unavailable right now. Please try again later."
-                : "No market data for this GPU yet."}
+                : `No sales of ${name} yet, so there is no typical price to compare against.`}
           </p>
-        </MarketHero>
-      )}
+        )}
+      </main>
 
       <footer className="foot">
-        <p>
-          Market price = 7-day median of Mercari sold prices and Yahoo! Auctions winning bids. Sales
-          ±{OUTLIER_BAND * 100}% or more from the median are excluded as outliers; fewer than{" "}
-          {MIN_SAMPLES} sales is shown as provisional. Amazon new prices are used only for &quot;vs.
-          new&quot;. Risk is scored 0–100 from five signals (price, seller history, listing pattern,
-          photos, description); 61+ (high risk) is excluded from the index. The price band is the
-          25th–75th percentile of the remaining sales.
-        </p>
+        <div className="wrap">
+          SAMPLE DATA — all prices are generated for this demo and are not real Mercari, Yahoo!
+          Auctions or Amazon prices. Typical price = median of sold prices in the last 7 days, after
+          removing high-risk sales and outliers (±50% from the median). Listings are scored 0–100
+          for scam signals (price, seller history, listing pattern, photos, description); 61+ is
+          hidden.
+        </div>
       </footer>
-    </main>
+    </>
   );
 }

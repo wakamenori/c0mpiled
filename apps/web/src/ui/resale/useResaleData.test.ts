@@ -1,31 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { parseResaleUrl } from "./useResaleData.js";
+import { parseFinderUrl } from "./useResaleData.js";
 
-describe("parseResaleUrl", () => {
+describe("parseFinderUrl", () => {
   it("defaults to RTX 4090 × Used × 3M", () => {
-    expect(parseResaleUrl("")).toEqual({ sku: "rtx4090", seg: "used", range: "3M", check: "" });
+    expect(parseFinderUrl("")).toEqual({ sku: "rtx4090", condition: "used", range: "3M" });
   });
 
   it("initializes state from a deep link", () => {
-    expect(parseResaleUrl("?gpu=h100&seg=used&range=ALL&check=240000")).toEqual({
+    expect(parseFinderUrl("?gpu=h100&seg=new&range=ALL")).toEqual({
       sku: "h100",
-      seg: "used",
+      condition: "new",
       range: "ALL",
-      check: "240000",
-    });
-    expect(parseResaleUrl("?gpu=rtxpro6000&seg=new&range=1W")).toMatchObject({
-      sku: "rtxpro6000",
-      seg: "new",
-      range: "1W",
     });
   });
 
   it("falls back to defaults for unknown values", () => {
-    expect(parseResaleUrl("?gpu=rtx5090&seg=refurb&range=1Y")).toEqual({
+    expect(parseFinderUrl("?gpu=rtx5090&seg=refurb&range=1Y")).toEqual({
       sku: "rtx4090",
-      seg: "used",
+      condition: "used",
       range: "3M",
-      check: "",
     });
   });
 });

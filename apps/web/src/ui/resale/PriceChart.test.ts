@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chartLayout, type ChartPoint } from "./PriceChart.js";
+import { chartLayout } from "./PriceChart.js";
+import type { ChartPoint } from "./useResaleData.js";
 
 const point = (date: string, value: number, benchmark: number | null = null): ChartPoint => ({
   date,

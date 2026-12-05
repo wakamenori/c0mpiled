@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU Price Finder</title>
+<style>
+  :root {
+    --bg:#fff; --surface:#f6f7f9; --line:#e4e7ec; --ink:#0f1115; --ink-2:#4a505c; --ink-3:#8a909c;
+    --blue:#1f5eff; --blue-soft:#e8efff; --green:#0f8a4f; --green-soft:#e3f5ec; --red:#d1342f; --red-soft:#fdecec;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.5 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  .num { font-variant-numeric:tabular-nums; }
+  .wrap { max-width:1160px; margin:0 auto; padding:0 32px; }
+
+  header { border-bottom:1px solid var(--line); }
+  .bar { display:flex; align-items:center; gap:14px; height:58px; }
+  .logo { font-weight:700; font-size:16px; letter-spacing:-.01em; } .logo span { color:var(--blue); }
+  .sample { font-size:11px; font-weight:600; letter-spacing:.06em; color:var(--ink-2); border:1px solid var(--line); border-radius:999px; padding:2px 8px; }
+  .bar .meta { margin-left:auto; font-size:13px; color:var(--ink-3); }
+
+  .picker { display:flex; align-items:center; gap:12px; padding:18px 0 0; flex-wrap:wrap; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:13px; font-weight:500; color:var(--ink-2); }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .seg { display:inline-flex; background:var(--surface); border-radius:999px; padding:3px; margin-left:auto; }
+  .seg b { font-weight:500; font-size:13px; padding:5px 16px; border-radius:999px; color:var(--ink-2); }
+  .seg b.on { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+
+  .market { margin-top:18px; border:1px solid var(--line); border-radius:16px; padding:22px 26px;
+    display:grid; grid-template-columns:1.6fr 1fr 1fr 1fr; gap:28px; align-items:start; }
+  .k { font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-3); }
+  .big { font-size:34px; font-weight:750; letter-spacing:-.02em; line-height:1.15; margin-top:2px; }
+  .unit { font-size:14px; font-weight:500; color:var(--ink-2); }
+  .v { font-size:20px; font-weight:700; letter-spacing:-.01em; margin-top:4px; }
+  .d { font-size:13px; color:var(--ink-2); margin-top:2px; }
+  .down { color:var(--red); }
+  .pill { display:inline-block; font-size:11px; font-weight:600; border-radius:999px; padding:1px 8px; vertical-align:middle; }
+  .pill.ok { background:var(--green-soft); color:var(--green); }
+  .market .stat { border-left:1px solid var(--line); padding-left:22px; }
+
+  .scale { margin-top:14px; }
+  .track { display:flex; height:8px; border-radius:4px; overflow:hidden; }
+  .track i, .mini i { display:block; height:100%; }
+  .z-scam { background:repeating-linear-gradient(135deg,#f3b7b5 0 5px,#f8d3d2 5px 10px); }
+  .z-good { background:#a9dcc2; } .z-fair { background:var(--blue); } .z-high { background:#d6d9df; }
+  .zl { display:flex; font-size:11px; color:var(--ink-2); margin-top:6px; }
+  .zl span { white-space:nowrap; overflow:hidden; }
+
+  .main { display:grid; grid-template-columns:1fr 340px; gap:28px; padding-top:28px; }
+  h2 { font-size:19px; letter-spacing:-.01em; margin:0; }
+  .lead { color:var(--ink-2); font-size:14px; margin:2px 0 0; }
+
+  .toolbar { display:flex; align-items:center; margin:12px 0; }
+  .filters { display:flex; gap:6px; margin-left:auto; }
+  .filters b { font-size:12px; font-weight:600; padding:5px 11px; border-radius:999px; border:1px solid var(--line); color:var(--ink-2); white-space:nowrap; }
+  .filters b.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .sort { font-size:12px; color:var(--ink-3); } .sort b { color:var(--ink); }
+
+  .item { display:grid; grid-template-columns:64px 1fr 170px 150px; gap:16px; align-items:center;
+    padding:14px 16px; border:1px solid var(--line); border-radius:14px; margin-bottom:8px; }
+  .item.best { border-color:#9fd6bb; box-shadow:0 0 0 3px var(--green-soft); }
+  .thumb { width:64px; height:64px; border-radius:10px; background:linear-gradient(135deg,#eef0f4,#dfe3ea); display:grid; place-items:center; font-size:10px; color:var(--ink-3); font-weight:600; }
+  .t { font-weight:600; font-size:14px; line-height:1.3; }
+  .s { font-size:12px; color:var(--ink-3); margin-top:3px; }
+  .src { font-weight:600; color:var(--ink-2); }
+  .mini { height:6px; display:flex; border-radius:3px; overflow:hidden; opacity:.85; }
+  .mini-wrap { position:relative; }
+  .dot { position:absolute; top:-4px; width:14px; height:14px; margin-left:-7px; border-radius:50%; background:var(--ink); border:2.5px solid #fff; box-shadow:0 0 0 1px var(--ink); }
+  .mini-cap { font-size:11px; color:var(--ink-3); margin-top:7px; }
+  .price { text-align:right; }
+  .price .p { font-size:20px; font-weight:750; letter-spacing:-.01em; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; border-radius:6px; padding:2px 7px; margin-top:2px; }
+  .b-good { background:var(--green-soft); color:var(--green); }
+  .b-fair { background:var(--blue-soft); color:var(--blue); }
+  .b-high { background:var(--surface); color:var(--ink-2); }
+  .b-caution { background:#fff4e0; color:#9a5b00; }
+
+  .hidden-risky { display:flex; align-items:center; gap:12px; padding:14px 16px; border:1px dashed #e3b3b1; border-radius:14px; background:#fffafa; font-size:13px; color:var(--ink-2); margin-top:4px; }
+  .hidden-risky b { color:var(--red); white-space:nowrap; }
+  .hidden-risky u { margin-left:auto; white-space:nowrap; }
+
+  .side > div { margin-bottom:16px; }
+  .card { border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .card h3 { font-size:15px; margin:0 0 2px; }
+  .mini-input { display:flex; gap:8px; margin-top:10px; }
+  .mini-input span { flex:1; border:1.5px solid var(--line); border-radius:10px; padding:7px 12px; font-weight:600; color:#b4b9c2; }
+  .mini-input b { background:var(--ink); color:#fff; border-radius:10px; padding:7px 14px; font-size:13px; font-weight:600; display:grid; place-items:center; }
+  .legend { display:flex; gap:12px; font-size:11px; color:var(--ink-2); margin-top:4px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:14px; border-top:2.5px solid var(--blue); vertical-align:middle; margin-right:5px; }
+  .legend i.n { border-top:2px dashed var(--ink-3); }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:6px; }
+  td { padding:8px 0; border-bottom:1px solid var(--line); }
+  tr:last-child td { border-bottom:0; }
+  td.r { text-align:right; font-weight:600; }
+  td .s { margin-top:0; }
+  tr.risky td { color:var(--ink-3); } tr.risky td.r { text-decoration:line-through; font-weight:400; }
+  .where { display:flex; justify-content:space-between; font-size:13px; padding:7px 0; border-bottom:1px solid var(--line); color:var(--ink-2); }
+  .where:last-child { border-bottom:0; } .where b { color:var(--ink); }
+  .tabs { display:flex; gap:2px; float:right; margin-top:-22px; }
+  .tabs b { font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; color:var(--ink-3); }
+  .tabs b.on { background:var(--ink); color:#fff; }
+
+  footer { margin-top:36px; border-top:1px solid var(--line); padding:16px 0 26px; font-size:12px; color:var(--ink-3); }
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="logo">GPU <span>Price Finder</span></div><div class="sample">SAMPLE DATA</div>
+  <div class="meta">Updated Dec 5 · listings from Mercari, Yahoo! Auctions &amp; Amazon</div>
+</div></header>
+
+<main class="wrap">
+  <div class="picker">
+    <div class="chips"><b class="chip on">RTX 4090</b><b class="chip">RTX PRO 6000</b><b class="chip">A100</b><b class="chip">H100</b><b class="chip">H200</b><b class="chip">B200</b><b class="chip">B300</b></div>
+    <div class="seg"><b>New</b><b class="on">Used</b></div>
+  </div>
+
+  <div class="market">
+    <div>
+      <div class="k">Used RTX 4090 sells for</div>
+      <div class="big num">¥251,100 <span class="unit">/ unit typical</span></div>
+      <div class="d num">Most sold between <b>¥238,000 – ¥262,000</b> this week</div>
+      <div class="scale"><div class="track" id="scale"></div><div class="zl" id="zl"></div></div>
+    </div>
+    <div class="stat">
+      <div class="k">Based on</div>
+      <div class="v num">23 sales <span class="pill ok">Reliable</span></div>
+      <div class="d">Last 7 days · 5 risky sales left out</div>
+    </div>
+    <div class="stat">
+      <div class="k">Trend</div>
+      <div class="v"><span class="down num">▼ 4.1%</span> / 30 days</div>
+      <div class="d">Easing slowly. No need to rush.</div>
+    </div>
+    <div class="stat">
+      <div class="k">vs. new</div>
+      <div class="v num">−¥76,400</div>
+      <div class="d num">New on Amazon from ¥327,500</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div>
+      <h2>For sale now · 31 listings</h2>
+      <p class="lead">Best value first. Each price is compared with what used RTX 4090s actually sold for.</p>
+      <div class="toolbar">
+        <div class="sort">Sort: <b>Best value ▾</b></div>
+        <div class="filters"><b class="on">All sites</b><b>Mercari</b><b>Yahoo! Auctions</b><b>Box included</b></div>
+      </div>
+      <div id="list"></div>
+      <div class="hidden-risky"><b>⚠ 4 risky listings hidden</b><span>¥108k–¥142k from brand-new accounts, reused photos or “pay via LINE”. Not real deals.</span><u>Show anyway</u></div>
+    </div>
+
+    <aside class="side">
+      <div class="card">
+        <h3>Price over time</h3>
+        <div class="tabs"><b>1M</b><b class="on">3M</b><b>ALL</b></div>
+        <div class="legend"><span><i></i>Used typical</span><span><i class="n"></i>New (Amazon)</span></div>
+        <svg id="chart" viewBox="0 0 300 150" width="100%" height="150"></svg>
+      </div>
+      <div class="card">
+        <h3>Recently sold</h3>
+        <p class="lead" style="font-size:12px">The sales behind the typical price.</p>
+        <table class="num">
+          <tr><td>MSI SUPRIM X<div class="s">Mercari · Dec 5</div></td><td class="r">¥254,000</td></tr>
+          <tr><td>GIGABYTE GAMING OC<div class="s">Yahoo! Auctions · Dec 5</div></td><td class="r">¥247,500</td></tr>
+          <tr class="risky"><td>RTX 4090 美品 即決<div class="s">Mercari · Dec 4 · High risk, excluded</div></td><td class="r">¥118,000</td></tr>
+          <tr><td>Founders Edition<div class="s">Mercari · Dec 4</div></td><td class="r">¥251,000</td></tr>
+          <tr><td>ASUS TUF Gaming OC<div class="s">Yahoo! Auctions · Dec 3</div></td><td class="r">¥242,800</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Typical sold price by site</h3>
+        <div class="where"><span>Mercari · 14 sales</span><b class="num">¥249,000</b></div>
+        <div class="where"><span>Yahoo! Auctions · 9 sales</span><b class="num">¥253,500</b></div>
+      </div>
+      <div class="card">
+        <h3>Found one somewhere else?</h3>
+        <p class="lead" style="font-size:12px">Enter its price to see where it lands.</p>
+        <div class="mini-input"><span class="num">¥ 240,000</span><b>Check</b></div>
+      </div>
+    </aside>
+  </div>
+</main>
+<footer><div class="wrap">SAMPLE DATA — all prices are generated for this demo and are not real Mercari, Yahoo! Auctions or Amazon prices. Typical price = median of sold prices in the last 7 days, after removing risky sales and outliers (±50%).</div></footer>
+
+<script>
+  const MEDIAN=251100, Q1=238000, Q3=262000, SCAM=151000, MIN=100000, MAX=300000;
+  const yen=n=>"¥"+n.toLocaleString("en-US"), pct=v=>(v-MIN)/(MAX-MIN)*100;
+  const Z=[["z-scam",MIN,SCAM,"Too low"],["z-good",SCAM,Q1,"Good deal"],["z-fair",Q1,Q3,"Fair"],["z-high",Q3,MAX,"High"]];
+  const track=()=>Z.map(([c,a,b])=>`<i class="${c}" style="width:${pct(b)-pct(a)}%"></i>`).join("");
+  document.getElementById("scale").innerHTML=track();
+  document.getElementById("zl").innerHTML=Z.map(([,a,b,l])=>`<span style="width:${pct(b)-pct(a)}%">${l}</span>`).join("");
+
+  const items=[
+    ["MSI GAMING X TRIO","Box & all accessories · lightly used","Mercari","214 ratings","Listed Dec 4",229800],
+    ["NVIDIA Founders Edition","Current bid · 6 bids","Yahoo! Auctions","1.2k ratings","Ends Dec 7",233000],
+    ["ASUS TUF Gaming OC","No box · cable included","Mercari","88 ratings","Listed Dec 3",236500],
+    ["GIGABYTE GAMING OC","Box included · warranty until 2027","Yahoo! Auctions","430 ratings","Buy now",244000],
+    ["MSI SUPRIM X","Box & accessories","Mercari","3 ratings","Listed Dec 5",249800,"Caution · new account"],
+    ["KUROUTOSHIKOU GG-RTX4090","No box","Mercari","42 ratings","Listed Dec 1",255000],
+    ["ASUS ROG STRIX OC","Box & accessories · like new","Yahoo! Auctions","310 ratings","Buy now",274000],
+  ];
+  document.getElementById("list").innerHTML=items.map(([t,sub,src,seller,when,p,caution],i)=>{
+    const diff=MEDIAN-p;
+    const [cls,lab]=p<Q1?["b-good","Good deal"]:p<=Q3?["b-fair","Fair"]:["b-high","High"];
+    const d=diff>=0?`${yen(diff)} below typical`:`${yen(-diff)} above typical`;
+    const badge=caution?`<span class="badge b-caution">${caution}</span>`:`<span class="badge ${cls}">${lab}</span>`;
+    return `<div class="item${i===0?" best":""}">
+      <div class="thumb">PHOTO</div>
+      <div><div class="t">${t}</div><div class="s">${sub}</div><div class="s"><span class="src">${src}</span> · ${seller} · ${when}</div></div>
+      <div class="mini-wrap"><div class="mini">${track()}</div><div class="dot" style="left:${pct(p)}%"></div><div class="mini-cap num">${d}</div></div>
+      <div class="price"><div class="p num">${yen(p)}</div>${badge}</div>
+    </div>`;}).join("");
+
+  (function(){ let s=7; const r=()=>(s=(s*16807)%2147483647)/2147483647;
+    const N=90,pts=[]; let m=MEDIAN; for(let i=N-1;i>=0;i--){pts[i]=m; m=m/(1-0.00045)+(r()-.5)*2600;}
+    const W=300,H=150,L=34,R=4,T=8,B=18,lo=220000,hi=340000;
+    const x=i=>L+i/(N-1)*(W-L-R), y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B); let g="";
+    for(let t=lo;t<=hi;t+=40000) g+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="#eef0f3"/><text x="${L-5}" y="${y(t)+3}" text-anchor="end" font-size="9" fill="#8a909c">${t/1000}k</text>`;
+    g+=`<polygon points="${pts.map((v,i)=>`${x(i)},${y(v*1.045)}`).concat(pts.map((v,i)=>`${x(i)},${y(v*.95)}`).reverse()).join(" ")}" fill="#e8efff"/>`;
+    g+=`<polyline points="${pts.map((v,i)=>`${x(i)},${y(334000-i*70)}`).join(" ")}" fill="none" stroke="#8a909c" stroke-width="1.3" stroke-dasharray="4 3"/>`;
+    g+=`<polyline points="${pts.map((v,i)=>`${x(i)},${y(v)}`).join(" ")}" fill="none" stroke="#1f5eff" stroke-width="2"/>`;
+    g+=`<circle cx="${x(N-1)}" cy="${y(pts[N-1])}" r="3.5" fill="#1f5eff" stroke="#fff" stroke-width="1.5"/>`;
+    [["Sep",0,"start"],["Oct",30,"middle"],["Nov",60,"middle"],["Dec 5",89,"end"]].forEach(([l,i,a])=>g+=`<text x="${x(i)}" y="${H-4}" text-anchor="${a}" font-size="9" fill="#8a909c">${l}</text>`);
+    document.getElementById("chart").innerHTML=g; })();
+</script>
+</body>
+</html>
