@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { jpy, shortDate } from "./format.js";
+import type { IndexValue } from "./market.js";
+import { RANGES, type RangeId } from "./useResaleData.js";
 
-export interface ChartPoint {
+interface ChartPoint {
   readonly date: string;
   readonly value: number;
   readonly sampleCount: number;
@@ -18,7 +20,7 @@ function niceStep(span: number): number {
   return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
 }
 
-export function PriceChart({ points }: { points: readonly ChartPoint[] }) {
+function PriceChart({ points }: { points: readonly ChartPoint[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const values = points.map((p) => p.value);
   const min = Math.min(...values);
@@ -120,5 +122,35 @@ export function PriceChart({ points }: { points: readonly ChartPoint[] }) {
         </g>
       ) : null}
     </svg>
+  );
+}
+
+interface PriceHistoryProps {
+  readonly series: readonly IndexValue[];
+  readonly range: RangeId;
+  readonly onRange: (id: RangeId) => void;
+}
+
+export function PriceHistory({ series, range, onRange }: PriceHistoryProps) {
+  return (
+    <section className="chart-block">
+      <div className="block-head">
+        <h2>Price history</h2>
+        <div className="tabs">
+          {RANGES.map((r) => (
+            <button key={r.id} className={r.id === range ? "on" : ""} onClick={() => onRange(r.id)}>
+              {r.id}
+            </button>
+          ))}
+        </div>
+      </div>
+      <PriceChart
+        points={series.map((v) => ({
+          date: v.date,
+          value: v.valueJpy,
+          sampleCount: v.sampleCount,
+        }))}
+      />
+    </section>
   );
 }
