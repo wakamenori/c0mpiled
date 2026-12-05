@@ -1,8 +1,5 @@
-import { RESALE_CONDITIONS, RESALE_SKU_IDS } from "@c0mpiled/domain";
-import { useEffect, useState } from "react";
-import { apiClient } from "../../lib/api.js";
+import { useState } from "react";
 import { jpy, shortDate } from "./format.js";
-import { amazonSeries, type IndexValue } from "./market.js";
 import { RANGES, type RangeId } from "./useResaleData.js";
 
 export interface ChartPoint {
@@ -211,89 +208,26 @@ function PriceChart({ points }: { points: readonly ChartPoint[] }) {
   );
 }
 
-function parseSegment(segmentId: string | undefined) {
-  const [skuPart, conditionPart] = segmentId?.split(":") ?? [];
-  const sku = RESALE_SKU_IDS.find((id) => id === skuPart);
-  const condition = RESALE_CONDITIONS.find((c) => c === conditionPart);
-  return sku && condition ? { sku, condition } : null;
-}
-
-function localPoints(series: readonly IndexValue[]): ChartPoint[] {
-  const skuId = series[0]?.segmentId.split(":")[0];
-  const amazon = skuId ? amazonSeries(skuId, "new", "complete") : [];
-  let ai = 0;
-  let benchmark: number | null = null;
-  return series.map((v) => {
-    while (ai < amazon.length && (amazon[ai]?.date ?? "") <= v.date) {
-      benchmark = amazon[ai]?.priceJpy ?? benchmark;
-      ai += 1;
-    }
-    return { date: v.date, value: v.valueJpy, benchmark, sampleCount: v.sampleCount };
-  });
-}
-
-function useApiPoints(segmentId: string | undefined, range: RangeId) {
-  const [loaded, setLoaded] = useState<{ key: string; points: ChartPoint[] } | null>(null);
-  const key = `${segmentId ?? ""}|${range}`;
-
-  useEffect(() => {
-    const segment = parseSegment(segmentId);
-    if (!segment) return;
-    let cancelled = false;
-    apiClient.api.index
-      .$get({ query: { ...segment, range } })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (cancelled) return;
-        setLoaded({
-          key,
-          points: json.series.flatMap((v) =>
-            v.valueJpy === null
-              ? []
-              : [
-                  {
-                    date: v.date,
-                    value: v.valueJpy,
-                    benchmark: v.amazonNewPriceJpy,
-                    sampleCount: v.sampleCount,
-                  },
-                ],
-          ),
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [key, segmentId, range]);
-
-  return loaded?.key === key && loaded.points.length > 0 ? loaded.points : null;
-}
-
 interface PriceHistoryProps {
-  readonly series: readonly IndexValue[];
+  readonly points: readonly ChartPoint[];
   readonly range: RangeId;
   readonly onRange: (id: RangeId) => void;
 }
 
-export function PriceHistory({ series, range, onRange }: PriceHistoryProps) {
-  const apiPoints = useApiPoints(series[0]?.segmentId, range);
+export function PriceHistory({ points, range, onRange }: PriceHistoryProps) {
   return (
     <section className="chart-block">
       <div className="block-head">
         <h2>Price history</h2>
         <div className="tabs">
           {RANGES.map((r) => (
-            <button key={r.id} className={r.id === range ? "on" : ""} onClick={() => onRange(r.id)}>
-              {r.id}
+            <button key={r} className={r === range ? "on" : ""} onClick={() => onRange(r)}>
+              {r}
             </button>
           ))}
         </div>
       </div>
-      <PriceChart points={apiPoints ?? localPoints(series)} />
+      <PriceChart points={points} />
     </section>
   );
 }

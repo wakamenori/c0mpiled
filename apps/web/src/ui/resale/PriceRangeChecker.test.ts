@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { signedYen } from "./format.js";
 import { barPercent, parsePrice, verdictFor } from "./PriceRangeChecker.js";
 
 const band = {
@@ -16,6 +17,12 @@ describe("PriceRangeChecker", () => {
     expect(verdictFor(200_000, band)).toBe("fair");
     expect(verdictFor(240_000, band)).toBe("fair");
     expect(verdictFor(240_001, band)).toBe("high");
+  });
+
+  it("formats the signed JPY spread against the market index", () => {
+    expect(signedYen(240_000 - 220_000)).toBe("+¥20,000");
+    expect(signedYen(199_000 - 220_000)).toBe("−¥21,000");
+    expect(signedYen(0)).toBe("+¥0");
   });
 
   it("clamps markers to the bar edges outside min..max", () => {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Quote } from "./market.js";
+import type { Quote } from "./useResaleData.js";
 import { jpy, pct, trendClass } from "./format.js";
 
 interface Props {

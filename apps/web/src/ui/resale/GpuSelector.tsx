@@ -1,9 +1,16 @@
-import { AS_OF, SKUS } from "./market.js";
+import type { ResaleSkuId } from "@c0mpiled/domain";
 import { longDate } from "./format.js";
-import { SEGMENTS } from "./useResaleData.js";
+import { SEGMENTS, SKU_NAMES } from "./useResaleData.js";
 
-const CHIP_ORDER = ["rtx4090", "b300", "b200", "h200", "h100", "a100", "rtxpro6000"];
-const CHIPS = SKUS.toSorted((a, b) => CHIP_ORDER.indexOf(a.id) - CHIP_ORDER.indexOf(b.id));
+const CHIPS: readonly ResaleSkuId[] = [
+  "rtx4090",
+  "b300",
+  "b200",
+  "h200",
+  "h100",
+  "a100",
+  "rtxpro6000",
+];
 
 const BADGE = {
   padding: "2px 8px",
@@ -16,33 +23,35 @@ const BADGE = {
 } as const;
 
 interface Props {
-  readonly skuId: string;
+  readonly skuId: ResaleSkuId;
   readonly segId: string;
+  readonly asOfDate: string | null;
   readonly onSku: (id: string) => void;
   readonly onSeg: (id: string) => void;
 }
 
-export function GpuSelector({ skuId, segId, onSku, onSeg }: Props) {
+export function GpuSelector({ skuId, segId, asOfDate, onSku, onSeg }: Props) {
   return (
     <>
       <header className="top">
         <span className="brand">Used GPU Prices</span>
         <span className="sample" role="note">
           <strong style={BADGE}>SAMPLE DATA</strong>
-          All listings, sales and prices are fictional · As of {longDate(AS_OF)}
+          All listings, sales and prices are fictional
+          {asOfDate === null ? "" : ` · As of ${longDate(asOfDate)}`}
         </span>
       </header>
 
       <nav className="chips" aria-label="GPU model">
-        {CHIPS.map((g) => (
+        {CHIPS.map((id) => (
           <button
-            key={g.id}
+            key={id}
             type="button"
-            className={g.id === skuId ? "chip on" : "chip"}
-            aria-pressed={g.id === skuId}
-            onClick={() => onSku(g.id)}
+            className={id === skuId ? "chip on" : "chip"}
+            aria-pressed={id === skuId}
+            onClick={() => onSku(id)}
           >
-            {g.name}
+            {SKU_NAMES[id]}
           </button>
         ))}
       </nav>

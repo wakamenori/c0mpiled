@@ -1,15 +1,17 @@
-import {
-  LEVEL_LABEL,
-  OUTLIER_BAND,
-  type Listing,
-  type Quote,
-  type Transaction,
-  type WithRisk,
-} from "./market.js";
+import type { ResaleRiskLevel } from "@c0mpiled/domain";
+import type { ActiveListing, Quote, RecentSale } from "./useResaleData.js";
 import { jpy, shortDate } from "./format.js";
 import { SourceTag } from "./SourceTag.js";
 
-type Risk = WithRisk<Listing>["risk"];
+export const OUTLIER_BAND = 0.5;
+
+const LEVEL_LABEL: Readonly<Record<ResaleRiskLevel, string>> = {
+  ok: "OK",
+  caution: "Caution",
+  danger: "High risk",
+};
+
+type Risk = ActiveListing["risk"];
 
 function RiskBadge({ risk }: { risk: Risk }) {
   if (!risk) return null;
@@ -31,8 +33,8 @@ function RiskReason({ risk }: { risk: Risk }) {
 
 interface Props {
   readonly quote: Quote;
-  readonly sales: readonly WithRisk<Transaction & { title: string }>[];
-  readonly listings: readonly WithRisk<Listing>[];
+  readonly sales: readonly RecentSale[];
+  readonly listings: readonly ActiveListing[];
 }
 
 export function ListingsSection({ quote: q, sales, listings }: Props) {
@@ -48,10 +50,10 @@ export function ListingsSection({ quote: q, sales, listings }: Props) {
         </div>
         <ul className="items">
           {sales.map((t) => {
-            const risky = t.risk?.level === "danger";
+            const risky = t.excludedFromIndex;
             const outlier = !risky && Math.abs(t.priceJpy / q.value - 1) >= OUTLIER_BAND;
             return (
-              <li key={t.id} className={risky ? "danger" : outlier ? "outlier" : ""}>
+              <li key={t.transactionId} className={risky ? "danger" : outlier ? "outlier" : ""}>
                 <div className="item-main">
                   <span className="item-title">{t.title}</span>
                   <span className="item-meta">
@@ -81,22 +83,18 @@ export function ListingsSection({ quote: q, sales, listings }: Props) {
         <ul className="items">
           {listings.map((l) => {
             const auction = l.sourceId === "yahoo_auctions";
-            const risky = l.risk?.level === "danger";
-            const gap = q.value - l.priceJpy;
-            const cheap = !auction && gap > 0 && l.risk?.level === "ok";
+            const below = l.isBargain && !auction ? l.diffJpy : null;
             return (
-              <li key={l.id} className={risky ? "danger" : ""}>
+              <li key={l.listingId} className={l.risk?.level === "danger" ? "danger" : ""}>
                 <div className="item-main">
                   <span className="item-title">{l.title}</span>
                   <span className="item-meta">
                     <SourceTag id={l.sourceId} />
-                    {auction
-                      ? " · Current bid"
-                      : l.sourceId === "amazon"
-                        ? " · List price"
-                        : " · Buy-now price"}
+                    {auction ? " · Current bid" : " · Buy-now price"}
                   </span>
-                  {cheap ? <span className="item-cheap">{jpy(gap)} below market</span> : null}
+                  {below === null ? null : (
+                    <span className="item-cheap">{jpy(-below)} below market</span>
+                  )}
                   <RiskReason risk={l.risk} />
                 </div>
                 <RiskBadge risk={l.risk} />

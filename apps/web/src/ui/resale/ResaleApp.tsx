@@ -1,33 +1,53 @@
-import { MIN_SAMPLES, OUTLIER_BAND, tableCounts } from "./market.js";
 import { GpuSelector } from "./GpuSelector.js";
-import { ListingsSection } from "./ListingsSection.js";
+import { ListingsSection, OUTLIER_BAND } from "./ListingsSection.js";
 import { MarketHero } from "./MarketHero.js";
 import { PriceHistory } from "./PriceChart.js";
 import { PriceRangeChecker } from "./PriceRangeChecker.js";
 import { SourceComparison } from "./SourceComparison.js";
 import { useResaleData } from "./useResaleData.js";
 
+const MIN_SAMPLES = 5;
+
 export function ResaleApp() {
   const d = useResaleData();
+  const v = d.view;
+  const title = `${d.name} ${d.seg.label} market price`;
   return (
     <main className="resale-page">
-      <GpuSelector skuId={d.skuId} segId={d.seg.id} onSku={d.setSkuId} onSeg={d.setSegId} />
-      <MarketHero
-        title={`${d.name} ${d.seg.label} market price`}
-        quote={d.quote}
-        change3m={d.change3m}
-        amazonNew={d.amazonNew}
-      >
-        <PriceRangeChecker
-          band={d.band}
-          market={d.quote.value}
-          checkText={d.checkText}
-          onCheckText={d.setCheckText}
-        />
-      </MarketHero>
-      <PriceHistory series={d.visible} range={d.range} onRange={d.setRange} />
-      <ListingsSection quote={d.quote} sales={d.sales} listings={d.listings} />
-      <SourceComparison bySource={d.bySource} market={d.quote.value} />
+      <GpuSelector
+        skuId={d.skuId}
+        segId={d.seg.id}
+        asOfDate={v?.asOfDate ?? null}
+        onSku={d.setSkuId}
+        onSeg={d.setSegId}
+      />
+      {v ? (
+        <>
+          <MarketHero title={title} quote={v.quote} change3m={v.change3m} amazonNew={v.amazonNew}>
+            {v.band ? (
+              <PriceRangeChecker
+                band={v.band}
+                market={v.quote.value}
+                checkText={d.checkText}
+                onCheckText={d.setCheckText}
+              />
+            ) : null}
+          </MarketHero>
+          <PriceHistory points={v.points} range={d.range} onRange={d.setRange} />
+          <ListingsSection quote={v.quote} sales={v.sales} listings={v.listings} />
+          <SourceComparison bySource={v.bySource} market={v.quote.value} />
+        </>
+      ) : (
+        <MarketHero title={title} quote={null} change3m={0} amazonNew={null}>
+          <p className="hint" role="status">
+            {d.loading
+              ? "Loading market data…"
+              : d.error
+                ? "Market data is unavailable right now. Please try again later."
+                : "No market data for this GPU yet."}
+          </p>
+        </MarketHero>
+      )}
 
       <footer className="foot">
         <p>
@@ -37,11 +57,6 @@ export function ResaleApp() {
           new&quot;. Risk is scored 0–100 from five signals (price, seller history, listing pattern,
           photos, description); 61+ (high risk) is excluded from the index. The price band is the
           25th–75th percentile of the remaining sales.
-        </p>
-        <p className="schema">
-          {tableCounts()
-            .map((t) => `${t.table} ${t.rows.toLocaleString("en-US")}`)
-            .join(" · ")}
         </p>
       </footer>
     </main>
