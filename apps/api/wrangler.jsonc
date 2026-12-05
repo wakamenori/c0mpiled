@@ -12,6 +12,12 @@
       "migrations_dir": "drizzle",
     },
   ],
+  "browser": {
+    "binding": "BROWSER",
+  },
+  "vars": {
+    "FETCHER_MODE": "fixture",
+  },
   "triggers": {
     "crons": ["*/30 * * * *"],
   },
