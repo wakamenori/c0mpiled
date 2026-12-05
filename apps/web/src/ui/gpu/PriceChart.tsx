@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { jpy, pct, trendClass } from "./format.js";
+import { jpy } from "./format.js";
 
 export interface ChartPoint {
   readonly date: string;
@@ -7,57 +7,42 @@ export interface ChartPoint {
   readonly sampleCount: number;
 }
 
-export interface ChartDeal {
-  readonly id: string;
-  readonly date: string;
-  readonly price: number;
-  readonly source: "mercari" | "yahoo_auctions";
+const W = 900;
+const H = 420;
+const PAD = { top: 16, right: 84, bottom: 30, left: 4 };
+
+function niceStep(span: number): number {
+  const raw = span / 5;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / mag;
+  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
 }
 
-const W = 680;
-const H = 300;
-const PAD = { top: 14, right: 78, bottom: 28, left: 12 };
+function dateLabel(date: string): string {
+  const [, m, d] = date.split("-");
+  return `${Number(m)}/${Number(d)}`;
+}
 
-export function PriceChart({
-  points,
-  deals,
-  reference,
-}: {
-  points: readonly ChartPoint[];
-  deals: readonly ChartDeal[];
-  reference: readonly { date: string; priceJpy: number }[];
-}) {
+export function PriceChart({ points }: { points: readonly ChartPoint[] }) {
   const [hover, setHover] = useState<number | null>(null);
-  const dateIndex = new Map(points.map((p, i) => [p.date, i]));
-  const refInRange = reference.filter((r) => dateIndex.has(r.date));
-  const dealsInRange = deals.filter((d) => dateIndex.has(d.date));
-
-  const lineValues = points.map((p) => p.value);
-  const all = [...lineValues, ...dealsInRange.map((d) => d.price), ...refInRange.map((r) => r.priceJpy)];
-  const min = Math.min(...all);
-  const max = Math.max(...all);
-  const span = Math.max(1, max - min);
-  const lo = min - span * 0.06;
-  const hi = max + span * 0.06;
+  const values = points.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const step = niceStep(Math.max(1000, max - min));
+  const lo = Math.floor((min - step * 0.3) / step) * step;
+  const hi = Math.ceil((max + step * 0.3) / step) * step;
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
   const x = (i: number) => PAD.left + (i / Math.max(1, points.length - 1)) * innerW;
   const y = (v: number) => PAD.top + (1 - (v - lo) / (hi - lo)) * innerH;
 
-  const first = points[0];
-  const last = points[points.length - 1];
-  const change = first && last ? (last.value / first.value - 1) * 100 : 0;
-  const tone = trendClass(change);
-  const path = (vals: readonly { i: number; v: number }[]) =>
-    vals.map((p, k) => `${k === 0 ? "M" : "L"}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
-  const line = path(points.map((p, i) => ({ i, v: p.value })));
+  const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
   const area = `${line} L${x(points.length - 1).toFixed(1)},${PAD.top + innerH} L${x(0).toFixed(1)},${PAD.top + innerH} Z`;
-  const refLine = path(refInRange.map((r) => ({ i: dateIndex.get(r.date) ?? 0, v: r.priceJpy })));
-
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => lo + (hi - lo) * t);
-  const labelEvery = Math.ceil(points.length / 5);
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi + 1; t += step) ticks.push(t);
+  const labelEvery = Math.max(1, Math.ceil(points.length / 4));
+  const last = points[points.length - 1];
   const hovered = hover === null ? null : points[hover];
-  const totalDeals = dealsInRange.length;
 
   function onMove(e: React.MouseEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -67,85 +52,54 @@ export function PriceChart({
   }
 
   return (
-    <div className="chart">
-      <div className="chart-stats">
-        <span>
-          Period <b className={tone}>{pct(change)}</b>
-        </span>
-        <span>
-          High <b>{jpy(Math.max(...lineValues))}</b>
-        </span>
-        <span>
-          Low <b>{jpy(Math.min(...lineValues))}</b>
-        </span>
-        <span>
-          Deals <b>{totalDeals}</b>
-        </span>
-        {hovered ? (
-          <span className="chart-hover">
-            {hovered.date} <b>{jpy(hovered.value)}</b> · n={hovered.sampleCount}
-          </span>
-        ) : null}
-      </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className={`chart-svg ${tone}`}
-        onMouseMove={onMove}
-        onMouseLeave={() => setHover(null)}
-        role="img"
-        aria-label="Index history"
-      >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} className="grid-line" />
-            <text x={W - PAD.right + 6} y={y(t) + 4} className="axis-label">
-              {jpy(Math.round(t / 1000) * 1000)}
-            </text>
-          </g>
-        ))}
-        {points.map((p, i) =>
-          i % labelEvery === 0 ? (
-            <text key={p.date} x={x(i)} y={H - 8} className="axis-label" textAnchor={i === 0 ? "start" : "middle"}>
-              {p.date.slice(5)}
-            </text>
-          ) : null,
-        )}
-        <path d={area} className="chart-area" />
-        {dealsInRange.map((d) => (
-          <circle
-            key={d.id}
-            cx={x(dateIndex.get(d.date) ?? 0)}
-            cy={y(d.price)}
-            r={2.4}
-            className={`deal ${d.source}`}
-          />
-        ))}
-        {refInRange.length > 0 ? <path d={refLine} className="ref-line" /> : null}
-        <path d={line} className="chart-line" />
-        {last ? <circle cx={x(points.length - 1)} cy={y(last.value)} r={4} className="chart-dot" /> : null}
-        {hovered && hover !== null ? (
-          <g>
-            <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} className="hover-line" />
-            <circle cx={x(hover)} cy={y(hovered.value)} r={4} className="chart-dot" />
-          </g>
-        ) : null}
-      </svg>
-      <div className="legend">
-        <span>
-          <i className="lg-line" /> Index (7-day median of deals)
-        </span>
-        <span>
-          <i className="lg-dot mercari" /> Mercari sold
-        </span>
-        <span>
-          <i className="lg-dot yahoo_auctions" /> Yahoo! Auctions winning bid
-        </span>
-        {refInRange.length > 0 ? (
-          <span>
-            <i className="lg-ref" /> Amazon lowest list price
-          </span>
-        ) : null}
-      </div>
-    </div>
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className="chart-svg"
+      onMouseMove={onMove}
+      onMouseLeave={() => setHover(null)}
+      role="img"
+      aria-label="相場の推移"
+    >
+      <defs>
+        <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} className="grid-line" />
+          <text x={W - PAD.right + 10} y={y(t) + 4} className="axis-label">
+            {jpy(t)}
+          </text>
+        </g>
+      ))}
+      {points.map((p, i) =>
+        i % labelEvery === 0 && i > 0 ? (
+          <text key={p.date} x={x(i)} y={H - 6} className="axis-label" textAnchor="middle">
+            {dateLabel(p.date)}
+          </text>
+        ) : null,
+      )}
+      <path d={area} fill="url(#fill)" />
+      <path d={line} className="chart-line" />
+      {last ? (
+        <g>
+          <rect x={W - PAD.right + 4} y={y(last.value) - 11} width={78} height={22} rx={3} className="last-box" />
+          <text x={W - PAD.right + 43} y={y(last.value) + 4} className="last-label" textAnchor="middle">
+            {jpy(last.value)}
+          </text>
+        </g>
+      ) : null}
+      {hovered && hover !== null ? (
+        <g>
+          <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={PAD.top + innerH} className="hover-line" />
+          <circle cx={x(hover)} cy={y(hovered.value)} r={4} className="chart-dot" />
+          <text x={Math.min(x(hover) + 8, W - PAD.right - 170)} y={PAD.top + 14} className="hover-label">
+            {dateLabel(hovered.date)}　{jpy(hovered.value)}　成約{hovered.sampleCount}件
+          </text>
+        </g>
+      ) : null}
+    </svg>
   );
 }

@@ -1,46 +1,26 @@
-# RTX 4090 Resale Index (Japan) — dashboard demo
+# GPU 中古相場ダッシュボード（デモ）
 
-> **SAMPLE DATA**: every listing, deal and price is fictional and generated deterministically. It is not data from Mercari, Yahoo! Auctions or Amazon.
+> **SAMPLE DATA**：出品・成約・価格はすべて生成した架空のデータです。メルカリ・ヤフオク・Amazon の実際の価格ではありません。
 
-A market-terminal style dashboard for the resale price of one card, **GeForce RTX 4090**, in Japan, in JPY.
+仕様は [`docs/product-spec.md`](../../docs/product-spec.md)。コードは AGENTS.md のルールに沿って `apps/web` の Layer C に置いています。
 
-- Sources (fixed): Mercari (sold price), Yahoo! Auctions (winning bid), Amazon (new / used list price).
-- Segment = condition (New / Used / Junk) × box & accessories (Any / Box + accessories / No box or missing parts).
-- Index = median of closed deals (Mercari sold + Yahoo! Auctions winning bids) over the trailing 7 days, with `sample_count`. Amazon has no closed deals; its lowest new list price is shown as the new-price reference.
+- `apps/web/src/modules/gpu-index/schema.ts`：データモデルの型（sources / skus / listings / price_observations / transactions / index_segments / index_values）
+- `apps/web/src/modules/gpu-index/sample-data.ts`：サンプルデータの生成と指数の計算（`index.ts` ではないので FactoryModule としては登録されず、Shadow の基準は変わらない）
+- `apps/web/src/ui/App.tsx`、`apps/web/src/ui/gpu/*`：画面
 
-## Data model (`apps/web/src/modules/rtx4090-index/schema.ts`)
-
-| Table | Contents |
-|---|---|
-| `sources` | master, 3 fixed rows |
-| `skus` | master, 1 row (RTX 4090) |
-| `listings` | item pages per source (active / sold) |
-| `price_observations` | asks, current bids, Amazon list prices over time |
-| `transactions` | closed deals: Mercari sold, Yahoo! Auctions winning bids |
-| `index_segments` | sku × condition × packaging (JP, JPY) — 9 rows |
-| `index_values` | daily value per segment with `sample_count` |
-
-Row counts are printed in the page footer.
-
-## Code
-
-Placed in `apps/web` Layer C, following AGENTS.md:
-
-- `apps/web/src/modules/rtx4090-index/schema.ts`, `sample-data.ts` — types, sample-data generator, queries. No `index.ts`, so it is not auto-registered as a `FactoryModule` and the Shadow baseline is unchanged.
-- `apps/web/src/ui/App.tsx`, `apps/web/src/ui/gpu/*` — dashboard, SVG chart, formatting.
-
-## Run
+## 起動
 
 ```bash
 pnpm install
 pnpm --filter @c0mpiled/web exec vite --port 5200   # http://localhost:5200/
 ```
 
-Deep link: `?cond=new|used|junk&pack=any|complete|loose&range=1M|3M&book=active|sold`.
+URL で初期表示を指定できる：`?gpu=h100&seg=junk&range=ALL&open=1`
+（gpu：b300 / b200 / h200 / h100 / a100 / rtxpro6000 / rtx4090、seg：new / used-complete / used-loose / junk）
 
-## 90-second demo path
+## 90秒デモの流れ
 
-1. Opens on Used · Any. Ticker shows every condition × box segment, plus the Amazon new reference.
-2. Click **New · Boxed** → chart, listings, and by-source panel all switch; compare with Amazon's list price (dashed line).
-3. Click **Junk · Loose** → the price collapses, deals scatter widely, Amazon shows no data.
-4. Toggle **Box + accessories / No box** to show the box premium; toggle 1M/3M and Active asks / Recent deals.
+1. 開くと「RTX 4090 中古・付属品あり」の今日の相場、24時間・3か月の変化、新品比。
+2. 右の一覧で H100 などを押す → 左の相場とグラフが切り替わる。
+3. 左上で「ジャンク」に切り替える → 右の一覧も含めて全部ジャンクの相場になる。
+4. 下の「出品の比較」を開く → 相場より安い出品が「相場より ¥x 安い」と出る。

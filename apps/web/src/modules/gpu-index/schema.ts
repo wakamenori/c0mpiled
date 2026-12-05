@@ -1,9 +1,9 @@
 /**
- * Data model for the RTX 4090 resale price index (Japan, JPY).
+ * Data model for the GPU resale price index (Japan, JPY).
  *
  * Tables:
  *   sources            master, fixed 3 rows (Mercari / Yahoo! Auctions / Amazon)
- *   skus               master, fixed 1 row (RTX 4090)
+ *   skus               master, 7 GPUs (B300 ... RTX 4090)
  *   listings           one row per item page seen on a source
  *   price_observations time series of a listing's displayed price (ask / current bid / list price)
  *   transactions       closed deals: Mercari "sold" and Yahoo! Auctions winning bids
@@ -27,7 +27,7 @@ export interface Source {
 }
 
 export interface Sku {
-  readonly id: "rtx4090";
+  readonly id: string;
   readonly name: string;
   readonly memory: string;
 }
@@ -72,12 +72,17 @@ export interface IndexSegment {
   readonly packaging: PackagingFilter;
   readonly region: "JP";
   readonly currency: "JPY";
-  readonly method: "median_transactions_7d";
+  readonly method: "median_transactions_7d_trim50";
 }
 
 export interface IndexValue {
   readonly segmentId: string;
   readonly date: string;
   readonly valueJpy: number;
+  /** Deals used after outlier removal. */
   readonly sampleCount: number;
+  /** Deals dropped because they were 50% or more away from the raw median. */
+  readonly outlierCount: number;
+  /** sampleCount below MIN_SAMPLES: shown as a reference value only. */
+  readonly provisional: boolean;
 }
