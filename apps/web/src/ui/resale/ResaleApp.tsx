@@ -30,14 +30,7 @@ interface SegmentDef {
 
 const SEGMENTS: readonly SegmentDef[] = [
   { id: "new", label: "New", condition: "new", packaging: "any" },
-  {
-    id: "used-complete",
-    label: "Used · With box & accessories",
-    condition: "used",
-    packaging: "complete",
-  },
-  { id: "used-loose", label: "Used · Without", condition: "used", packaging: "loose" },
-  { id: "junk", label: "For parts", condition: "junk", packaging: "any" },
+  { id: "used", label: "Used", condition: "used", packaging: "any" },
 ];
 
 const RANGES = [
@@ -48,10 +41,10 @@ const RANGES = [
 ] as const;
 type RangeId = (typeof RANGES)[number]["id"];
 
-// Optional deep link for demos: ?gpu=h100&seg=junk&range=ALL&check=230000
+// Optional deep link for demos: ?gpu=h100&seg=used&range=ALL&check=230000
 const params = new URLSearchParams(window.location.search);
 const INITIAL_SKU = SKUS.find((s) => s.id === params.get("gpu"))?.id ?? "rtx4090";
-const INITIAL_SEG = SEGMENTS.find((s) => s.id === params.get("seg"))?.id ?? "used-complete";
+const INITIAL_SEG = SEGMENTS.find((s) => s.id === params.get("seg"))?.id ?? "used";
 const INITIAL_RANGE = RANGES.find((r) => r.id === params.get("range"))?.id ?? "3M";
 const INITIAL_CHECK = params.get("check") ?? "";
 
@@ -173,7 +166,7 @@ export function ResaleApp() {
           </button>
         ))}
       </nav>
-      <nav className="chips sub" aria-label="Condition and accessories">
+      <nav className="chips sub" aria-label="Condition">
         {SEGMENTS.map((s) => (
           <button
             key={s.id}

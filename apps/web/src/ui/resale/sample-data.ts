@@ -127,8 +127,9 @@ function spec(skuId: string): SkuSpec {
   return found;
 }
 
-const CONDITIONS: readonly Condition[] = ["new", "used", "junk"];
-const PACKAGING_FILTERS: readonly PackagingFilter[] = ["any", "complete", "loose"];
+const CONDITIONS: readonly Condition[] = ["new", "used"];
+/** One index per condition: box/accessories are recorded per listing but not split out. */
+const PACKAGING_FILTERS: readonly PackagingFilter[] = ["any"];
 const PACKAGINGS: readonly Packaging[] = ["complete", "loose"];
 
 // ---------------------------------------------------------------- helpers
@@ -177,13 +178,13 @@ function segmentId(skuId: string, condition: Condition, packaging: PackagingFilt
 
 // ------------------------------------------------------- latent market price
 
-const CONDITION_MULT: Record<Condition, number> = { new: 1.25, used: 1, junk: 0.34 };
-const LOOSE_MULT: Record<Condition, number> = { new: 0.95, used: 0.93, junk: 0.86 };
+const CONDITION_MULT: Record<Condition, number> = { new: 1.25, used: 1 };
+const LOOSE_MULT: Record<Condition, number> = { new: 0.95, used: 0.93 };
 
 /** Fair price per condition per day: random walk backwards from today. */
 function buildFair(sku: SkuSpec): Record<Condition, number[]> {
   const shock = rng(`market:${sku.id}`);
-  const out: Record<Condition, number[]> = { new: [], used: [], junk: [] };
+  const out: Record<Condition, number[]> = { new: [], used: [] };
   const steps = Array.from({ length: HISTORY_DAYS }, (_, i) => {
     // Gentle uptrend (discontinued card) with a dip in early November.
     const event = i > 145 && i < 153 ? -0.006 : i > 40 && i < 60 ? 0.002 : 0;
@@ -194,7 +195,7 @@ function buildFair(sku: SkuSpec): Record<Condition, number[]> {
     const today = sku.usedPrice * CONDITION_MULT[c];
     const series = Array.from<number>({ length: HISTORY_DAYS }).fill(today);
     for (let i = HISTORY_DAYS - 2; i >= 0; i -= 1) {
-      const step = (steps[i + 1] ?? 0) * (c === "junk" ? 1.4 : 1) + (own() * 2 - 1) * 0.003;
+      const step = (steps[i + 1] ?? 0) + (own() * 2 - 1) * 0.003;
       series[i] = (series[i + 1] ?? today) / (1 + step);
     }
     out[c] = series;
@@ -209,12 +210,7 @@ function title(
   packaging: Packaging,
 ): string {
   const variant = sku.variants[Math.floor(rand() * sku.variants.length)] ?? sku.name;
-  const cond =
-    condition === "new"
-      ? "New, sealed"
-      : condition === "used"
-        ? "Used, tested"
-        : "For parts, not detected";
+  const cond = condition === "new" ? "New, sealed" : "Used, tested";
   const box = packaging === "complete" ? "with box & accessories" : "card only";
   return `${sku.name} ${variant} ${cond} ${box}`;
 }
@@ -307,10 +303,9 @@ export function setRiskScorer(scorer: RiskScorer): void {
 const DAILY_RATE: Record<Condition, Record<Packaging, readonly [number, number]>> = {
   new: { complete: [0.7, 0.4], loose: [0.3, 0.25] },
   used: { complete: [1.5, 0.9], loose: [0.8, 0.6] },
-  junk: { complete: [0.25, 0.3], loose: [0.4, 0.55] },
 };
 const SOURCE_BIAS = { mercari: 0.985, yahoo_auctions: 0.995 } as const;
-const NOISE: Record<Condition, number> = { new: 0.03, used: 0.045, junk: 0.16 };
+const NOISE: Record<Condition, number> = { new: 0.03, used: 0.045 };
 
 function buildTables(sku: SkuSpec) {
   const FAIR = buildFair(sku);
@@ -880,12 +875,7 @@ export function sourceComparison(
       const weekAgo = series[series.length - 1 - WINDOW_DAYS];
       return {
         source,
-        label:
-          condition === "new"
-            ? "Lowest new listing price"
-            : condition === "junk"
-              ? "No for-parts listings"
-              : "Lowest used listing price",
+        label: condition === "new" ? "Lowest new listing price" : "Lowest used listing price",
         priceJpy: last?.priceJpy ?? null,
         sampleCount: T.listings.filter(
           (l) => l.sourceId === "amazon" && matches(l, condition, packaging),
