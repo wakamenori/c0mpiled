@@ -1,10 +1,5 @@
-import fc from "fast-check";
-import {
-  configureOracles,
-  differs,
-  oracleProperty,
-  pass,
-} from "@tanstack/oracles";
+import * as fc from "fast-check";
+import { configureOracles, differs, oracleProperty, pass } from "@tanstack/oracles";
 import { AppendOnlyLedger, evaluateModules } from "../core/index.js";
 import { registeredModules } from "../modules/index.js";
 
@@ -128,18 +123,8 @@ oracleProperty<LedgerHistory, LedgerExpected>({
     const actualEntries = observations.find((o) => o.checkpoint === "entries")?.value;
 
     return (
-      differs(
-        "results",
-        "ledger-append-acceptance",
-        actualResults,
-        expected.results,
-      ) ??
-      differs(
-        "entries",
-        "ledger-append-only-sequence",
-        actualEntries,
-        expected.entries,
-      ) ??
+      differs("results", "ledger-append-acceptance", actualResults, expected.results) ??
+      differs("entries", "ledger-append-only-sequence", actualEntries, expected.entries) ??
       pass
     );
   },
@@ -268,23 +253,11 @@ oracleProperty<EvalCase, EvalExpected>({
   },
   check(_input, observations, expected) {
     const actualStatus = observations.find((o) => o.checkpoint === "status")?.value;
-    const actualValue = observations.find(
-      (o) => o.checkpoint === "aggregatedValue",
-    )?.value;
+    const actualValue = observations.find((o) => o.checkpoint === "aggregatedValue")?.value;
 
     return (
-      differs(
-        "status",
-        "circuit-breaker-status",
-        actualStatus,
-        expected.status,
-      ) ??
-      differs(
-        "aggregatedValue",
-        "positive-median-value",
-        actualValue,
-        expected.aggregatedValue,
-      ) ??
+      differs("status", "circuit-breaker-status", actualStatus, expected.status) ??
+      differs("aggregatedValue", "positive-median-value", actualValue, expected.aggregatedValue) ??
       pass
     );
   },

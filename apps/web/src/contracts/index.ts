@@ -16,16 +16,12 @@ export type PositiveFiniteNumber = Brand<number, "PositiveFiniteNumber">;
 export function asModuleId(raw: string): ModuleId {
   const normalized = raw.trim();
   if (!/^[a-z0-9][a-z0-9-]{1,47}$/.test(normalized)) {
-    throw new Error(
-      `Invalid ModuleId "${raw}". Expected lowercase kebab-case (2-48 chars).`,
-    );
+    throw new Error(`Invalid ModuleId "${raw}". Expected lowercase kebab-case (2-48 chars).`);
   }
   return normalized as ModuleId;
 }
 
-export function asPositiveFiniteNumber(
-  raw: number,
-): PositiveFiniteNumber | null {
+export function asPositiveFiniteNumber(raw: number): PositiveFiniteNumber | null {
   if (!Number.isFinite(raw) || raw <= 0) {
     return null;
   }

@@ -4,11 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { FactoryModule } from "../../apps/web/src/contracts/index.js";
 import { evaluateModules } from "../../apps/web/src/core/index.js";
 import { loadPolicy, repoRoot } from "./policy-engine.js";
-import type {
-  GateCheckResult,
-  ShadowDiffReport,
-  ShadowSampleResult,
-} from "./types.js";
+import type { GateCheckResult, ShadowDiffReport, ShadowSampleResult } from "./types.js";
 
 interface BaselineFile {
   readonly version: string;
@@ -22,24 +18,25 @@ interface BaselineFile {
 
 async function discoverLayerCModules(): Promise<FactoryModule[]> {
   const modulesDir = resolve(repoRoot(), "apps/web/src/modules");
-  const entries = readdirSync(modulesDir).toSorted((a, b) => a.localeCompare(b));
-  const modules: FactoryModule[] = [];
+  const entryFiles = readdirSync(modulesDir)
+    .toSorted((a, b) => a.localeCompare(b))
+    .map((entry) => resolve(modulesDir, entry))
+    .filter((dirPath) => statSync(dirPath).isDirectory())
+    .map((dirPath) => resolve(dirPath, "index.ts"))
+    .filter((entryFile) => existsSync(entryFile));
 
-  for (const entry of entries) {
-    const dirPath = resolve(modulesDir, entry);
-    if (!statSync(dirPath).isDirectory()) continue;
-    const entryFile = resolve(dirPath, "index.ts");
-    if (!existsSync(entryFile)) continue;
+  const loadedModules = await Promise.all(
+    entryFiles.map(
+      (entryFile) =>
+        import(pathToFileURL(entryFile).href) as Promise<{
+          default?: FactoryModule;
+        }>,
+    ),
+  );
 
-    const loaded = (await import(pathToFileURL(entryFile).href)) as {
-      default?: FactoryModule;
-    };
-    if (loaded.default) {
-      modules.push(loaded.default);
-    }
-  }
-
-  return modules;
+  return loadedModules
+    .map((loaded) => loaded.default)
+    .filter((mod): mod is FactoryModule => Boolean(mod));
 }
 
 export async function runShadowComparison(): Promise<{
@@ -47,10 +44,7 @@ export async function runShadowComparison(): Promise<{
   report: ShadowDiffReport;
 }> {
   const policy = loadPolicy();
-  const baselinePath = resolve(
-    repoRoot(),
-    "factory/baselines/shadow-baseline.json",
-  );
+  const baselinePath = resolve(repoRoot(), "factory/baselines/shadow-baseline.json");
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as BaselineFile;
   const registeredModules = await discoverLayerCModules();
 
@@ -89,8 +83,7 @@ export async function runShadowComparison(): Promise<{
       maxDeltaRatio = deltaRatio;
     }
 
-    const withinThreshold =
-      !statusMismatch && deltaRatio <= policy.shadowThresholds.maxDeltaRatio;
+    const withinThreshold = !statusMismatch && deltaRatio <= policy.shadowThresholds.maxDeltaRatio;
 
     samples.push({
       requestId: sample.requestId,

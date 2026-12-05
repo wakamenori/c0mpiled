@@ -12,8 +12,6 @@ const discovered = import.meta.glob<{ default: FactoryModule }>("./*/index.ts", 
   eager: true,
 });
 
-export const registeredModules: readonly FactoryModule[] = Object.entries(
-  discovered,
-)
+export const registeredModules: readonly FactoryModule[] = Object.entries(discovered)
   .toSorted(([a], [b]) => a.localeCompare(b))
   .map(([, mod]) => mod.default);

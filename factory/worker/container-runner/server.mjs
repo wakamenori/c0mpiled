@@ -160,12 +160,7 @@ async function executeJob(req) {
     let prUrl = null;
 
     if (req.mode === "implement") {
-      const prInfo = await ensureCommitPushAndPr(
-        req,
-        workdir,
-        gitEnv,
-        claudeResult.stdout,
-      );
+      const prInfo = await ensureCommitPushAndPr(req, workdir, gitEnv, claudeResult.stdout);
       prNumber = prInfo.prNumber;
       prUrl = prInfo.prUrl;
     } else if (req.mode === "attack_premise" && prNumber) {

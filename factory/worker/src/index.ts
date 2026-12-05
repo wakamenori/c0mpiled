@@ -1,11 +1,7 @@
 import { getContainer } from "@cloudflare/containers";
 import { FactoryOrchestrator } from "./orchestrator-do.js";
 import { SandboxContainer } from "./sandbox-container.js";
-import type {
-  CiCompletePayload,
-  Env,
-  FactoryRunRecord,
-} from "./types.js";
+import type { CiCompletePayload, Env, FactoryRunRecord } from "./types.js";
 
 export { FactoryOrchestrator, SandboxContainer };
 
@@ -31,11 +27,7 @@ async function verifyHmacSha256(
     false,
     ["sign"],
   );
-  const sigBuf = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(payload),
-  );
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
   const actualHex = [...new Uint8Array(sigBuf)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
@@ -109,11 +101,7 @@ async function dispatchSandboxAttempt(
 }
 
 export default {
-  async fetch(
-    request: Request,
-    env: Env,
-    ctx: ExecutionContext,
-  ): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
@@ -121,10 +109,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return Response.json(
-        { ok: true, repo: env.GITHUB_REPO },
-        { headers: CORS_HEADERS },
-      );
+      return Response.json({ ok: true, repo: env.GITHUB_REPO }, { headers: CORS_HEADERS });
     }
 
     if (request.method === "GET" && url.pathname === "/api/runs") {
@@ -191,19 +176,14 @@ export default {
       };
 
       if (started) {
-        ctx.waitUntil(
-          dispatchSandboxAttempt(env, url.origin, run, "implement"),
-        );
+        ctx.waitUntil(dispatchSandboxAttempt(env, url.origin, run, "implement"));
       }
 
       return Response.json({ accepted: true, started, run });
     }
 
     // 1b. Async Sandbox Completion Callback -> Update DO State
-    if (
-      request.method === "POST" &&
-      url.pathname === "/events/sandbox-complete"
-    ) {
+    if (request.method === "POST" && url.pathname === "/events/sandbox-complete") {
       const rawBody = await request.text();
       if (env.FACTORY_WEBHOOK_SECRET) {
         const valid = await verifyHmacSha256(
@@ -242,8 +222,7 @@ export default {
         return Response.json(await res.json());
       }
 
-      const nextState =
-        payload.mode === "attack_premise" ? "WAITING_HUMAN" : "VERIFYING";
+      const nextState = payload.mode === "attack_premise" ? "WAITING_HUMAN" : "VERIFYING";
       const res = await orchestrator.fetch("http://do/transition", {
         method: "POST",
         body: JSON.stringify({
@@ -282,8 +261,7 @@ export default {
 
       const orchestrator = getOrchestratorStub(env);
       const maxRetries = Number(env.MAX_RETRIES || "2");
-      const { verdict, reasons, touchedLayers, checks, agentReview } =
-        payload.evidence;
+      const { verdict, reasons, touchedLayers, checks, agentReview } = payload.evidence;
 
       // Case A: Autonomous ship succeeded
       if (verdict === "AUTO_MERGE") {
@@ -318,8 +296,7 @@ export default {
       }
 
       // Case C: Layer B / Shadow escalation without critical fixable failures -> wait for human
-      const hasFixableFailure =
-        verdict === "BLOCKED" || agentReview?.passed === false;
+      const hasFixableFailure = verdict === "BLOCKED" || agentReview?.passed === false;
       if (!hasFixableFailure) {
         const res = await orchestrator.fetch("http://do/transition", {
           method: "POST",
@@ -349,12 +326,11 @@ export default {
       const failureSummary = [
         `Verdict: ${verdict}`,
         ...reasons.map((r) => `- ${r}`),
-        ...checks
-          .filter((c) => !c.passed)
-          .flatMap((c) => [
-            `Gate [${c.name}]: ${c.summary}`,
-            ...(c.details ?? []).map((d) => `  - ${d}`),
-          ]),
+        ...checks.flatMap((c) =>
+          c.passed
+            ? []
+            : [`Gate [${c.name}]: ${c.summary}`, ...(c.details ?? []).map((d) => `  - ${d}`)],
+        ),
       ].join("\n");
 
       if (current.attempt < maxRetries) {
@@ -374,15 +350,7 @@ export default {
         const { run } = (await transitionRes.json()) as {
           run: FactoryRunRecord;
         };
-        ctx.waitUntil(
-          dispatchSandboxAttempt(
-            env,
-            url.origin,
-            run,
-            "implement",
-            failureSummary,
-          ),
-        );
+        ctx.waitUntil(dispatchSandboxAttempt(env, url.origin, run, "implement", failureSummary));
         return Response.json({ action: "retry_dispatched", run });
       }
 
@@ -399,21 +367,10 @@ export default {
         }),
       });
       const { run } = (await auditRes.json()) as { run: FactoryRunRecord };
-      ctx.waitUntil(
-        dispatchSandboxAttempt(
-          env,
-          url.origin,
-          run,
-          "attack_premise",
-          failureSummary,
-        ),
-      );
+      ctx.waitUntil(dispatchSandboxAttempt(env, url.origin, run, "attack_premise", failureSummary));
       return Response.json({ action: "attack_premise_dispatched", run });
     }
 
-    return Response.json(
-      { error: "Not found" },
-      { status: 404, headers: CORS_HEADERS },
-    );
+    return Response.json({ error: "Not found" }, { status: 404, headers: CORS_HEADERS });
   },
 };

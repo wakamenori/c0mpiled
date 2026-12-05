@@ -8,9 +8,7 @@ const SAMPLE_PAYLOAD = {
 } as const;
 
 export function App() {
-  const [alphaScore, setAlphaScore] = useState<number>(
-    SAMPLE_PAYLOAD.alphaScore,
-  );
+  const [alphaScore, setAlphaScore] = useState<number>(SAMPLE_PAYLOAD.alphaScore);
   const [betaScore, setBetaScore] = useState<number>(SAMPLE_PAYLOAD.betaScore);
 
   const summary = useMemo(
@@ -34,25 +32,24 @@ export function App() {
           <h2>Layer A / Immutable Factory</h2>
           <p>
             <span className="mono">factory/**</span> and{" "}
-            <span className="mono">.github/workflows/**</span> are immutable.
-            Any PR touching them is automatically <strong>BLOCKED</strong>.
+            <span className="mono">.github/workflows/**</span> are immutable. Any PR touching them
+            is automatically <strong>BLOCKED</strong>.
           </p>
         </article>
         <article className="card">
           <h2>Layer B / Protected Core &amp; Oracles</h2>
           <p>
-            <span className="mono">apps/web/src/contracts</span>,{" "}
-            <span className="mono">core</span>, and{" "}
-            <span className="mono">oracles</span> require{" "}
-            <strong>HUMAN_APPROVAL</strong> with an Evidence Bundle.
+            <span className="mono">apps/web/src/contracts</span>, <span className="mono">core</span>
+            , and <span className="mono">oracles</span> require <strong>HUMAN_APPROVAL</strong> with
+            an Evidence Bundle.
           </p>
         </article>
         <article className="card">
           <h2>Layer C / Autonomous Modules &amp; UI</h2>
           <p>
             <span className="mono">apps/web/src/modules/*</span> and{" "}
-            <span className="mono">apps/web/src/ui</span> can ship via{" "}
-            <strong>AUTO_MERGE</strong> once all independent gates pass.
+            <span className="mono">apps/web/src/ui</span> can ship via <strong>AUTO_MERGE</strong>{" "}
+            once all independent gates pass.
           </p>
         </article>
       </section>
@@ -60,9 +57,8 @@ export function App() {
       <section className="card">
         <h2>Product Slot — Live Core + Module Smoke Check</h2>
         <p>
-          All application code is contained inside{" "}
-          <span className="mono">apps/web/</span>. Currently running{" "}
-          {registeredModules.length} Layer C modules through the Layer B core
+          All application code is contained inside <span className="mono">apps/web/</span>.
+          Currently running {registeredModules.length} Layer C modules through the Layer B core
           kernel.
         </p>
 
@@ -91,9 +87,7 @@ export function App() {
           </div>
           <div className="metric">
             <div className="metric-label">Aggregated Value</div>
-            <div className="metric-value">
-              {summary.aggregatedValue ?? "CIRCUIT OPEN"}
-            </div>
+            <div className="metric-value">{summary.aggregatedValue ?? "CIRCUIT OPEN"}</div>
           </div>
         </div>
       </section>

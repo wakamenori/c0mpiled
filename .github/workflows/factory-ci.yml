@@ -55,17 +55,19 @@ jobs:
           echo "files=$FILES" >> "$GITHUB_OUTPUT"
 
       # --- Verify Layer 1: Pure Deterministic Gates (0 AI cost) ---
-      - name: Layer 1 — Static QA (typecheck & oxlint)
+      - name: Layer 1 — Static QA (format, typecheck, oxlint, knip deadcode)
         id: static_qa
         continue-on-error: true
         run: |
+          pnpm format:check
           pnpm typecheck
           pnpm lint
+          pnpm deadcode
 
-      - name: Layer 1 — @tanstack/oracles & Calibration
+      - name: Layer 1 — Unit & @tanstack/oracles Tests
         id: oracles
         continue-on-error: true
-        run: pnpm test:oracles
+        run: pnpm test
 
       # --- Verify Layer 2: Empirical Verification (Prove It Works) ---
       - name: Layer 2 — Production Build & Empirical Verification

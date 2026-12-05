@@ -8,11 +8,10 @@ import {
 
 const MODULE_ID = asModuleId("sample-beta");
 
-export const sampleBetaModule: FactoryModule = {
+const sampleBetaModule: FactoryModule = {
   id: MODULE_ID,
   version: "1.0.0",
-  description:
-    "Sample Layer C module (Beta). Safe for autonomous factory updates.",
+  description: "Sample Layer C module (Beta). Safe for autonomous factory updates.",
   evaluate(input: ModuleInput): ModuleOutput {
     const raw = input.payload["betaScore"];
     if (typeof raw !== "number") {

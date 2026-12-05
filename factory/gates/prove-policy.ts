@@ -17,10 +17,7 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
   const policy = loadPolicy();
   const details: string[] = [];
 
-  if (
-    policy.shadowThresholds.maxDeltaRatio <= 0 ||
-    policy.shadowThresholds.maxDeltaRatio > 1
-  ) {
+  if (policy.shadowThresholds.maxDeltaRatio <= 0 || policy.shadowThresholds.maxDeltaRatio > 1) {
     return {
       name: "z3-formal-policy-proof",
       passed: false,
@@ -30,9 +27,7 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
   }
 
   for (const autoPattern of policy.autonomousPaths) {
-    const samplePath = autoPattern
-      .replace(/\*\*/g, "sample")
-      .replace(/\*/g, "sample");
+    const samplePath = autoPattern.replace(/\*\*/g, "sample").replace(/\*/g, "sample");
     if (policy.immutablePaths.some((p) => matchGlob(samplePath, p))) {
       return {
         name: "z3-formal-policy-proof",
@@ -144,22 +139,27 @@ export async function runZ3PolicyProof(): Promise<GateCheckResult> {
     },
   ];
 
-  for (const theorem of theorems) {
-    const solver = new Solver();
-    solver.add(theorem.negatedProperty);
-    const status = await solver.check();
+  const theoremResults = await Promise.all(
+    theorems.map(async (theorem) => {
+      const solver = new Solver();
+      solver.add(theorem.negatedProperty);
+      const status = await solver.check();
+      return { name: theorem.name, status };
+    }),
+  );
 
+  for (const { name, status } of theoremResults) {
     if (status !== "unsat") {
       return {
         name: "z3-formal-policy-proof",
         passed: false,
         severity: "blocker",
-        summary: `Formal proof FAILED for ${theorem.name} (solver returned "${status}").`,
-        details: [...details, `Counterexample found for ${theorem.name}`],
+        summary: `Formal proof FAILED for ${name} (solver returned "${status}").`,
+        details: [...details, `Counterexample found for ${name}`],
       };
     }
 
-    details.push(`PROVED (UNSAT counterexample): ${theorem.name}`);
+    details.push(`PROVED (UNSAT counterexample): ${name}`);
   }
 
   return {

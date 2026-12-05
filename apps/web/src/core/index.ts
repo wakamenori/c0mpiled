@@ -18,10 +18,8 @@ import {
  * Computes a deterministic median over positive finite numbers.
  * Median is resilient against single-source outliers.
  */
-export function computeMedian(values: readonly number[]): number | null {
-  const valid = values
-    .filter((v) => Number.isFinite(v) && v > 0)
-    .toSorted((a, b) => a - b);
+function computeMedian(values: readonly number[]): number | null {
+  const valid = values.filter((v) => Number.isFinite(v) && v > 0).toSorted((a, b) => a - b);
 
   if (valid.length === 0) {
     return null;
@@ -62,8 +60,7 @@ export function evaluateModules(
           return {
             kind: "rejected",
             moduleId: mod.id,
-            reason:
-              "Core invariant violation: non-positive value or invalid confidence",
+            reason: "Core invariant violation: non-positive value or invalid confidence",
           };
         }
         return {

@@ -1,9 +1,6 @@
 {
   "version": "1.0.0",
-  "immutablePaths": [
-    ".github/workflows/**",
-    "factory/**"
-  ],
+  "immutablePaths": [".github/workflows/**", "factory/**"],
   "protectedPaths": [
     "apps/web/src/contracts/**",
     "apps/web/src/core/**",
@@ -13,6 +10,7 @@
     "pnpm-workspace.yaml",
     "tsconfig.base.json",
     ".oxlintrc.json",
+    "knip.json",
     "AGENTS.md"
   ],
   "autonomousPaths": [

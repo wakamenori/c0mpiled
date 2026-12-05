@@ -1,10 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import {
-  classifyFileLayer,
-  loadPolicy,
-  repoRoot,
-} from "./policy-engine.js";
+import { classifyFileLayer, loadPolicy, repoRoot } from "./policy-engine.js";
 import type { GateCheckResult } from "./types.js";
 
 function walkTsFiles(dir: string): string[] {
@@ -65,15 +61,13 @@ export function runBoundaryCheck(changedFiles: readonly string[] = []): GateChec
       if (!specifier) continue;
 
       if (specifier.startsWith(".")) {
-        const resolvedTarget = relative(
-          root,
-          resolve(absFile, "..", specifier),
-        ).replace(/\\/g, "/");
+        const resolvedTarget = relative(root, resolve(absFile, "..", specifier)).replace(
+          /\\/g,
+          "/",
+        );
 
         const isContracts = resolvedTarget.startsWith("apps/web/src/contracts");
-        const isSameModule = resolvedTarget.startsWith(
-          `apps/web/src/modules/${moduleName}/`,
-        );
+        const isSameModule = resolvedTarget.startsWith(`apps/web/src/modules/${moduleName}/`);
 
         if (!isContracts && !isSameModule) {
           violations.push(

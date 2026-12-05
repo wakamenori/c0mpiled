@@ -1,0 +1,20 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "ignoreDependencies": ["tsx", "vitest"]
+    },
+    "apps/web": {
+      "entry": ["src/modules/*/index.ts", "src/**/*.test.ts"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "factory": {
+      "entry": ["gates/*.ts", "gates/*.test.ts"],
+      "project": ["gates/**/*.ts"]
+    },
+    "factory/worker": {
+      "entry": ["container-runner/server.mjs"],
+      "project": ["src/**/*.ts", "container-runner/**/*.mjs"]
+    }
+  }
+}
