@@ -25,3 +25,7 @@ export function trendClass(value: number): string {
   if (value < -0.005) return "down";
   return "flat";
 }
+
+export function signedYen(v: number): string {
+  return v >= 0 ? `+${jpy(v)}` : `−${jpy(-v)}`;
+}
