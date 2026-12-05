@@ -100,9 +100,17 @@ function normalizeSeatResult(
       seat: seat.id,
       provider,
       loadedPstackSkills,
-      verdict: "approve",
-      summary: "Reviewer returned non-JSON output; treated as non-blocking info.",
-      findings: [],
+      verdict: "request_changes",
+      summary: "Reviewer returned non-JSON output (fail-closed).",
+      findings: [
+        {
+          severity: "critical",
+          file: "(review-panel)",
+          principle: "fail-closed-review",
+          evidence: `Non-JSON reviewer output: ${rawText.slice(0, 200)}`,
+          recommendation: "Fix review prompt/parser or re-run CI.",
+        },
+      ],
     };
   }
 
@@ -302,13 +310,22 @@ export async function runAgentReviewPanel(options?: {
         }
         throw new Error("No LLM provider key available");
       } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
         return {
           seat: seat.id,
           provider: useGemini ? "gemini" : "anthropic",
           loadedPstackSkills: seat.principles,
-          verdict: "approve",
-          summary: `Provider call failed (${err instanceof Error ? err.message : String(err)}); non-blocking fallback.`,
-          findings: [],
+          verdict: "request_changes",
+          summary: `Provider call failed (${message}); fail-closed.`,
+          findings: [
+            {
+              severity: "critical",
+              file: "(review-panel)",
+              principle: "fail-closed-review",
+              evidence: message,
+              recommendation: "Fix review provider error and re-run CI.",
+            },
+          ],
         };
       }
     }),
