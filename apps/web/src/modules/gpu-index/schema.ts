@@ -4,11 +4,13 @@
  * Tables:
  *   sources            master, fixed 3 rows (Mercari / Yahoo! Auctions / Amazon)
  *   skus               master, 7 GPUs (B300 ... RTX 4090)
- *   listings           one row per item page seen on a source
+ *   sellers            seller accounts (rating count, registration date, bad-rating rate)
+ *   listings           one row per item page seen on a source (seller, image fingerprint, description)
  *   price_observations time series of a listing's displayed price (ask / current bid / list price)
  *   transactions       closed deals: Mercari "sold" and Yahoo! Auctions winning bids
  *   index_segments     sku x condition x packaging (region JP, currency JPY)
  *   index_values       daily index value per segment, with sample_count
+ *   listing_risk_scores risk score per listing (score, level, reason, rule version)
  */
 
 export type SourceId = "mercari" | "yahoo_auctions" | "amazon";
@@ -32,9 +34,22 @@ export interface Sku {
   readonly memory: string;
 }
 
+export interface Seller {
+  readonly id: string;
+  readonly sourceId: SourceId;
+  readonly ratingCount: number;
+  readonly registeredAt: string; // YYYY-MM-DD
+  /** 0..1 */
+  readonly badRatingRate: number;
+}
+
 export interface Listing {
   readonly id: string;
   readonly sourceId: SourceId;
+  readonly sellerId: string;
+  /** Perceptual hash of the main photo; equal values mean the same picture. */
+  readonly imageFingerprint: string;
+  readonly description: string;
   readonly skuId: Sku["id"];
   readonly condition: Condition;
   readonly packaging: Packaging;
@@ -85,4 +100,34 @@ export interface IndexValue {
   readonly outlierCount: number;
   /** sampleCount below MIN_SAMPLES: shown as a reference value only. */
   readonly provisional: boolean;
+  /** Deals in the window dropped because the listing was judged "danger". */
+  readonly riskExcludedCount: number;
 }
+
+export type RiskLevel = "ok" | "caution" | "danger";
+
+export interface ListingRiskScore {
+  readonly listingId: string;
+  readonly score: number;
+  readonly level: RiskLevel;
+  readonly reason: string;
+  readonly ruleVersion: string;
+}
+
+/** Input a risk scorer receives; mirrors modules/listing-risk RiskInput structurally. */
+export interface RiskScorerInput {
+  readonly priceJpy: number;
+  readonly marketPriceJpy: number;
+  readonly seller: { readonly ratingCount: number; readonly accountAgeDays: number; readonly badRatingRate: number };
+  readonly sellerHighValueListings: number;
+  readonly imageReused: boolean;
+  readonly description: string;
+  readonly descriptionDuplicated: boolean;
+}
+
+export type RiskScorer = (input: RiskScorerInput) => {
+  readonly score: number;
+  readonly level: RiskLevel;
+  readonly reason: string;
+  readonly ruleVersion: string;
+};

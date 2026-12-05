@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   AS_OF,
+  LEVEL_LABEL,
   SKUS,
   MIN_SAMPLES,
   OUTLIER_BAND,
@@ -14,7 +15,7 @@ import {
   type Condition,
   type PackagingFilter,
   type SourceId,
-} from "../modules/gpu-index/sample-data.js";
+} from "./gpu/market.js";
 import { PriceChart } from "./gpu/PriceChart.js";
 import { jpy, pct, trendClass } from "./gpu/format.js";
 
@@ -67,7 +68,16 @@ function Sparkline({ values }: { values: readonly number[] }) {
 }
 
 function SourceTag({ id }: { id: SourceId }) {
-  return <span className={`src src-${id}`}>{sourceName(id)}</span>;
+  return <span className="src">{sourceName(id)}</span>;
+}
+
+function RiskBadge({ risk }: { risk: { score: number; level: "ok" | "caution" | "danger" } | undefined }) {
+  if (!risk) return null;
+  return (
+    <span className={`risk risk-${risk.level}`}>
+      {LEVEL_LABEL[risk.level]} {risk.score}
+    </span>
+  );
 }
 
 export function App() {
@@ -89,7 +99,10 @@ export function App() {
   const vsNew = amazonNew === null ? null : (q.value / amazonNew - 1) * 100;
 
   const listings = activeListings(skuId, seg.condition, seg.packaging);
-  const sales = recentTransactions(skuId, seg.condition, seg.packaging, 8);
+  // Latest 8 deals, plus any deal in the index window that was excluded as "danger".
+  const recent = recentTransactions(skuId, seg.condition, seg.packaging, 80);
+  const windowStart = q.series[q.series.length - 7]?.date ?? AS_OF;
+  const sales = recent.filter((t, i) => i < 8 || (t.risk?.level === "danger" && t.closedAt >= windowStart));
   const bySource = sourceComparison(skuId, seg.condition, seg.packaging);
 
   return (
@@ -134,6 +147,7 @@ export function App() {
                 成約{q.sampleCount}件の7日中央値
                 {q.provisional ? <span className="prov">参考値</span> : null}
               </div>
+              <div>危険と判定して除外した出品 {q.riskExcludedCount}件</div>
             </div>
           </div>
 
@@ -181,9 +195,10 @@ export function App() {
                 {listings.map((l) => {
                   const auction = l.sourceId === "yahoo_auctions";
                   const gap = q.value - l.priceJpy;
-                  const cheap = !auction && gap > 0;
+                  const risky = l.risk?.level === "danger";
+                  const cheap = !auction && gap > 0 && (l.risk?.level ?? "ok") === "ok";
                   return (
-                    <tr key={l.id} className={cheap ? "cheap" : ""}>
+                    <tr key={l.id} className={risky ? "danger" : ""}>
                       <td>
                         <SourceTag id={l.sourceId} />
                       </td>
@@ -191,6 +206,10 @@ export function App() {
                         {l.title}
                         {auction ? <span className="note">入札中の現在価格</span> : null}
                         {cheap ? <span className="cheap-note">相場より {jpy(gap)} 安い</span> : null}
+                        {l.risk && l.risk.level !== "ok" ? <span className="risk-reason">{l.risk.reason}</span> : null}
+                      </td>
+                      <td>
+                        <RiskBadge risk={l.risk} />
                       </td>
                       <td className="num">{jpy(l.priceJpy)}</td>
                     </tr>
@@ -202,9 +221,10 @@ export function App() {
             <table className="book">
               <tbody>
                 {sales.map((t) => {
-                  const outlier = Math.abs(t.priceJpy / q.value - 1) >= OUTLIER_BAND;
+                  const risky = t.risk?.level === "danger";
+                  const outlier = !risky && Math.abs(t.priceJpy / q.value - 1) >= OUTLIER_BAND;
                   return (
-                    <tr key={t.id} className={outlier ? "outlier" : ""}>
+                    <tr key={t.id} className={risky ? "danger" : outlier ? "outlier" : ""}>
                       <td>
                         <SourceTag id={t.sourceId} />
                       </td>
@@ -213,7 +233,12 @@ export function App() {
                         <span className="note">
                           {t.sourceId === "mercari" ? "売り切れ" : "落札"} {t.closedAt.slice(5).replace("-", "/")}
                           {outlier ? "・外れ値のため除外" : ""}
+                          {risky ? "・危険と判定して除外" : ""}
                         </span>
+                        {t.risk && t.risk.level !== "ok" ? <span className="risk-reason">{t.risk.reason}</span> : null}
+                      </td>
+                      <td>
+                        <RiskBadge risk={t.risk} />
                       </td>
                       <td className="num">{jpy(t.priceJpy)}</td>
                     </tr>
@@ -244,6 +269,7 @@ export function App() {
             <p className="method">
               相場＝メルカリ売り切れ・ヤフオク落札の直近7日の中央値。中央値から±{OUTLIER_BAND * 100}%以上は外れ値として除外。成約
               {MIN_SAMPLES}件未満は参考値。Amazon の新品価格は「新品比」にだけ使い、相場には含めない。
+              危険度は価格・出品者の実績・出品の仕方・画像・説明文の5つのサインから0〜100点で出し、61点以上（危険）の出品は相場の計算から除外。
             </p>
             <p className="schema">
               {tableCounts()
