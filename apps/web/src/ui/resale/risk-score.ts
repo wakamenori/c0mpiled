@@ -100,7 +100,7 @@ export function scoreListing(input: RiskInput): RiskResult {
     sellerReasons.push("0 reviews");
   } else if (s.ratingCount < 10) {
     sellerPoints += WEIGHTS.seller.fewRatings;
-    sellerReasons.push(`${s.ratingCount} reviews`);
+    sellerReasons.push(`${s.ratingCount} ${s.ratingCount === 1 ? "review" : "reviews"}`);
   }
   if (s.badRatingRate >= 0.1) {
     sellerPoints += WEIGHTS.seller.badRate;
