@@ -1,0 +1,73 @@
+name: Deploy Production (API + D1 + Web)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy API (D1 + Workers) & Web (Workers Static Assets)
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      API_BASE_URL: https://c0mpiled-api.firpmnfiywl.workers.dev
+      WEB_BASE_URL: https://c0mpiled-web.firpmnfiywl.workers.dev
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.4.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Verify Cloudflare credentials are configured
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets must be set in GitHub Repository Secrets."
+            exit 1
+          fi
+
+      - name: Apply D1 remote migrations (idempotent)
+        run: CI=true pnpm --filter @c0mpiled/api exec wrangler d1 migrations apply c0mpiled-db --remote
+
+      - name: Deploy apps/api Worker
+        run: CI=true pnpm --filter @c0mpiled/api exec wrangler deploy
+
+      - name: Build apps/web
+        env:
+          VITE_API_BASE_URL: ${{ env.API_BASE_URL }}
+        run: pnpm --filter @c0mpiled/web build
+
+      - name: Deploy apps/web (Workers Static Assets)
+        working-directory: apps/web
+        run: CI=true ../api/node_modules/.bin/wrangler deploy
+
+      - name: Smoke check deployed endpoints
+        run: |
+          curl -fsS "${API_BASE_URL}/health"
+          echo ""
+          curl -fsSI "${WEB_BASE_URL}" | head -n 5
