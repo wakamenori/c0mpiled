@@ -20,7 +20,6 @@ export function ResaleApp() {
           <div className="logo">
             GPU <span>Price Finder</span>
           </div>
-          <div className="sample">SAMPLE DATA</div>
           <div className="meta">
             {v ? `Updated ${shortDate(v.asOfDate)} · ` : ""}listings from Mercari, Yahoo! Auctions
             &amp; Amazon
@@ -94,11 +93,10 @@ export function ResaleApp() {
 
       <footer className="foot">
         <div className="wrap">
-          SAMPLE DATA — all prices are generated for this demo and are not real Mercari, Yahoo!
-          Auctions or Amazon prices. Typical price = median of sold prices in the last 7 days, after
-          removing high-risk sales and outliers (±50% from the median). Listings are scored 0–100
-          for scam signals (price, seller history, listing pattern, photos, description); 61+ is
-          hidden.
+          All prices are generated for this demo and are not real Mercari, Yahoo! Auctions or Amazon
+          prices. Typical price = median of sold prices in the last 7 days, after removing high-risk
+          sales and outliers (±50% from the median). Listings are scored 0–100 for scam signals
+          (price, seller history, listing pattern, photos, description); 61+ is hidden.
         </div>
       </footer>
     </>
