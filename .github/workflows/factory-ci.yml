@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 jobs:
   verify:
@@ -150,6 +151,10 @@ jobs:
             gh label create "factory:auto-merge-ready" --color "0E8A16" --force || true
             gh pr edit "$PR_NUM" --add-label "factory:auto-merge-ready"
             gh pr merge "$PR_NUM" --squash --auto || gh pr merge "$PR_NUM" --squash
+            ISSUE_NUM=$(echo "${{ github.event.pull_request.head.ref }}" | sed -n 's/^factory\/issue-\([0-9][0-9]*\)$/\1/p')
+            if [ -n "$ISSUE_NUM" ]; then
+              gh issue close "$ISSUE_NUM" --comment "Auto-merged via PR #$PR_NUM." || true
+            fi
           fi
 
       - name: Fail workflow when BLOCKED (non-PR dispatch)
