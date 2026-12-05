@@ -139,7 +139,7 @@ describe("ResaleRepository & Wave 1 mounted routes", () => {
     expect(await resaleRepo.listTransactions("rtx4090", "used")).toHaveLength(1);
     expect(await resaleRepo.listRiskScores()).toHaveLength(1);
     expect(await resaleRepo.listIndexValues("rtx4090", "used")).toHaveLength(1);
-    expect(await resaleRepo.listAllLatestIndexValues()).toHaveLength(1);
+    expect(await resaleRepo.listLatestIndexValues(2)).toEqual([[indexVal]]);
 
     const app = createApp({ repo: createD1MarketRepository(d1), resaleRepo });
     expect((await app.request("/api/index?sku=rtx4090&condition=used&range=3M")).status).toBe(200);

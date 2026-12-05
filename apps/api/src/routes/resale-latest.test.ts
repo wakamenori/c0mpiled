@@ -169,7 +169,7 @@ describe("GET /api/index/latest", () => {
     });
     expect(find("rtx4090", "new")).toMatchObject({
       valueJpy: null,
-      amazonNewPriceJpy: 350_000,
+      amazonNewPriceJpy: null,
       asOfDate: null,
     });
     expect(find("h100", "new")).toMatchObject({

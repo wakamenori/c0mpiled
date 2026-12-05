@@ -16,6 +16,7 @@ import {
 } from "@c0mpiled/domain";
 import type { ResaleRepository, StoredResaleRiskScore } from "../db/types.js";
 import { SEED_BASE_HISTORY_DAYS, generateResaleSeedBase } from "./resale-seed-base.js";
+import { resaleFixturePages } from "./resale-fixture-pages.js";
 import { generateResaleRiskScenarios } from "./resale-seed-risk.js";
 
 const DAY_MS = 86_400_000;
@@ -23,7 +24,7 @@ const HIGH_VALUE_JPY = 1_000_000;
 
 interface ResaleIngestOptions {
   readonly asOf: IsoDate;
-  /** Mock source payloads parsed through the registered resale parsers. */
+  /** Source payloads parsed through the registered resale parsers; defaults to the saved fixture pages. */
   readonly pages?: readonly ResaleFetchedPage[];
   readonly seed?: number;
 }
@@ -89,7 +90,11 @@ function buildResaleDataset(options: ResaleIngestOptions): ResaleParseResult {
     days: SEED_BASE_HISTORY_DAYS,
     marketPriceJpy,
   });
-  return mergeResaleData([base, risk, ...parseResalePages(options.pages ?? [])]);
+  return mergeResaleData([
+    base,
+    risk,
+    ...parseResalePages(options.pages ?? resaleFixturePages(options.asOf)),
+  ]);
 }
 
 function groupSellers(map: Map<string, Set<string>>, key: string, sellerId: string): void {
@@ -195,7 +200,10 @@ function computeResaleIndexSeries(
   );
 }
 
-/** Idempotent mock ingest: seed + parse, score with `rules-v1`, and persist 180 days of index values. */
+/**
+ * Seed + parse, score with `rules-v1`, compute 180 days of index values, and
+ * atomically replace the resale tables. The same `asOf` always yields the same rows.
+ */
 export async function runResaleIngest(
   repo: ResaleRepository,
   options: ResaleIngestOptions,
@@ -204,11 +212,7 @@ export async function runResaleIngest(
   const riskScores = scoreResaleDataset(data);
   const indexValues = computeResaleIndexSeries(data, riskScores, options.asOf);
 
-  await repo.upsertSellers(data.sellers);
-  await repo.upsertListings(data.listings);
-  await repo.upsertTransactions(data.transactions);
-  await repo.upsertRiskScores(riskScores);
-  await repo.upsertIndexValues(indexValues);
+  await repo.replaceResaleData({ ...data, riskScores, indexValues });
 
   return {
     sellers: data.sellers.length,

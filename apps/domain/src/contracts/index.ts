@@ -315,6 +315,17 @@ export interface ResalePriceBand {
   readonly q3Jpy: number;
 }
 
+/** Post-exclusion trailing 7-day transaction prices, rounded to the yen. */
+export interface ResalePriceSummary {
+  readonly sampleCount: number;
+  readonly outlierCount: number;
+  readonly minJpy: number;
+  readonly q1Jpy: number;
+  readonly medianJpy: number;
+  readonly q3Jpy: number;
+  readonly maxJpy: number;
+}
+
 export type ResalePricePosition = "cheap" | "fair" | "high";
 
 export interface ResaleIndexValue {

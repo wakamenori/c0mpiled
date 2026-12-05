@@ -4,6 +4,7 @@ import type { PageFetcher } from "@c0mpiled/domain";
 import type { MarketRepository, ResaleRepository } from "./db/types.js";
 import type { BrowserRunLike } from "./fetchers/browser-rendering.js";
 import { createFixturePageFetcher } from "./fetchers/fixture-fetcher.js";
+import { createAdminRoutes } from "./routes/admin.js";
 import { createMarketRoutes } from "./routes/market.js";
 import { createResaleIndexRoute } from "./routes/resale-index.js";
 import { createResaleLatestRoute } from "./routes/resale-latest.js";
@@ -17,6 +18,8 @@ export function createApp(deps: {
   readonly fetcher?: PageFetcher;
   readonly browser?: BrowserRunLike;
   readonly scrapeApiKey?: string;
+  readonly adminApiKey?: string;
+  readonly now?: () => Date;
 }) {
   const fetcher = deps.fetcher ?? createFixturePageFetcher();
 
@@ -28,6 +31,14 @@ export function createApp(deps: {
     .route("/api/index", createResaleIndexRoute({ resaleRepo: deps.resaleRepo }))
     .route("/api/listings", createResaleListingsRoute({ resaleRepo: deps.resaleRepo }))
     .route("/api/sources", createResaleSourcesRoute({ resaleRepo: deps.resaleRepo }))
+    .route(
+      "/api/admin",
+      createAdminRoutes({
+        resaleRepo: deps.resaleRepo,
+        adminApiKey: deps.adminApiKey,
+        ...(deps.now ? { now: deps.now } : {}),
+      }),
+    )
     .route("/v1", createScrapeRoutes({ browser: deps.browser, apiKey: deps.scrapeApiKey }));
 }
 

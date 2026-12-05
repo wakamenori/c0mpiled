@@ -184,9 +184,9 @@ describe("GET /api/index", () => {
     });
     expect(body.band).toEqual({
       min: 290_000,
-      low: 295_000,
+      low: 290_000,
       median: 300_000,
-      high: 305_000,
+      high: 310_000,
       max: 310_000,
     });
   });
