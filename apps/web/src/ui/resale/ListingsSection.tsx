@@ -9,15 +9,22 @@ import {
 import { jpy, shortDate } from "./format.js";
 import { SourceTag } from "./SourceTag.js";
 
-function RiskBadge({
-  risk,
-}: {
-  risk: { score: number; level: "ok" | "caution" | "danger" } | undefined;
-}) {
-  if (!risk) return null;
+type Risk = WithRisk<Listing>["risk"];
+
+function RiskBadge({ risk }: { risk: Risk }) {
+  const level = risk?.level ?? "ok";
   return (
-    <span className={`risk risk-${risk.level}`}>
-      {LEVEL_LABEL[risk.level]} {risk.score}
+    <span className={`risk risk-${level}`}>
+      {LEVEL_LABEL[level]} {risk?.score ?? 0}
+    </span>
+  );
+}
+
+function RiskReason({ risk }: { risk: Risk }) {
+  if (!risk || risk.level === "ok") return null;
+  return (
+    <span className="item-reason" title={risk.reason}>
+      {risk.reason}
     </span>
   );
 }
@@ -36,7 +43,7 @@ export function ListingsSection({ quote: q, sales, listings }: Props) {
         <div className="block-head">
           <h2>Recent sales</h2>
           <span className="muted">
-            {q.riskExcludedCount} high-risk excluded from the index (last 7 days)
+            {q.riskExcludedCount} High risk excluded from the index (last 7 days)
           </span>
         </div>
         <ul className="items">
@@ -53,12 +60,12 @@ export function ListingsSection({ quote: q, sales, listings }: Props) {
                     {outlier ? " · Excluded as outlier" : ""}
                     {risky ? " · Excluded from index" : ""}
                   </span>
-                  {t.risk && t.risk.level !== "ok" ? (
-                    <span className="item-reason">{t.risk.reason}</span>
-                  ) : null}
+                  <RiskReason risk={t.risk} />
                 </div>
                 <RiskBadge risk={t.risk} />
-                <span className="item-price">{jpy(t.priceJpy)}</span>
+                <span className="item-price">
+                  {risky ? <s>{jpy(t.priceJpy)}</s> : jpy(t.priceJpy)}
+                </span>
               </li>
             );
           })}
@@ -68,7 +75,7 @@ export function ListingsSection({ quote: q, sales, listings }: Props) {
         <div className="block-head">
           <h2>Active listings</h2>
           <span className="muted">
-            {listings.length} listings · {dangerActive} high risk
+            {listings.length} listings · {dangerActive} High risk
           </span>
         </div>
         <ul className="items">
@@ -76,7 +83,7 @@ export function ListingsSection({ quote: q, sales, listings }: Props) {
             const auction = l.sourceId === "yahoo_auctions";
             const risky = l.risk?.level === "danger";
             const gap = q.value - l.priceJpy;
-            const cheap = !auction && gap > 0 && (l.risk?.level ?? "ok") === "ok";
+            const cheap = !auction && gap > 0 && l.risk?.level === "ok";
             return (
               <li key={l.id} className={risky ? "danger" : ""}>
                 <div className="item-main">
@@ -90,9 +97,7 @@ export function ListingsSection({ quote: q, sales, listings }: Props) {
                         : " · Buy-now price"}
                   </span>
                   {cheap ? <span className="item-cheap">{jpy(gap)} below market</span> : null}
-                  {l.risk && l.risk.level !== "ok" ? (
-                    <span className="item-reason">{l.risk.reason}</span>
-                  ) : null}
+                  <RiskReason risk={l.risk} />
                 </div>
                 <RiskBadge risk={l.risk} />
                 <span className="item-price">{jpy(l.priceJpy)}</span>

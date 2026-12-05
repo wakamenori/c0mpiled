@@ -10,7 +10,10 @@ interface Props {
 export function SourceComparison({ bySource, market }: Props) {
   return (
     <section className="sources">
-      <h2>By marketplace</h2>
+      <div className="block-head">
+        <h2>By marketplace</h2>
+        <span className="muted">High risk excluded</span>
+      </div>
       <div className="source-grid">
         {bySource.map((s) => (
           <div key={s.source.id}>
