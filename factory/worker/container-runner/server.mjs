@@ -1,22 +1,35 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 
-const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.PORT ?? "8080");
 const PSTACK_ROOT = process.env.PSTACK_ROOT ?? "/opt/pstack";
 
-async function runCmd(cmd, args, cwd, env) {
-  const { stdout, stderr } = await execFileAsync(cmd, args, {
-    cwd,
-    env: { ...process.env, ...env },
-    maxBuffer: 16 * 1024 * 1024,
+function runCmd(cmd, args, cwd, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    child.stdout.on("data", (chunk) => stdoutChunks.push(chunk));
+    child.stderr.on("data", (chunk) => stderrChunks.push(chunk));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8").trim();
+      const stderr = Buffer.concat(stderrChunks).toString("utf8").trim();
+      if (code === 0) {
+        resolve({ stdout, stderr });
+      } else {
+        reject(new Error(`Command failed (${code}): ${cmd} ${args[0] ?? ""}\n${stderr || stdout}`));
+      }
+    });
   });
-  return { stdout: stdout.trim(), stderr: stderr.trim() };
 }
 
 function buildClaudePrompt(req, workdir) {

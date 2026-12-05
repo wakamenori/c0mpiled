@@ -24,9 +24,13 @@ RUN git clone --depth 1 --filter=blob:none --sparse https://github.com/cursor/pl
   && mv /tmp/plugins/pstack /opt/pstack \
   && rm -rf /tmp/plugins
 
-# Container HTTP runner
+# Container HTTP runner (run as non-root `node` so Claude Code allows --dangerously-skip-permissions)
 WORKDIR /runner
 COPY container-runner/server.mjs /runner/server.mjs
+RUN chown -R node:node /runner /opt/pstack \
+  && mkdir -p /home/node/.claude \
+  && chown -R node:node /home/node
 
+USER node
 EXPOSE 8080
 CMD ["node", "/runner/server.mjs"]
