@@ -132,7 +132,7 @@ function normalizeSeatResult(
 }
 
 async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
-  const model = process.env["FACTORY_REVIEW_ANTHROPIC_MODEL"] ?? "claude-sonnet-4-20250514";
+  const model = process.env["FACTORY_REVIEW_ANTHROPIC_MODEL"] ?? "claude-opus-5-5";
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
