@@ -81,10 +81,16 @@ function normalizeSeatResult(
   loadedPstackSkills: readonly string[],
   rawText: string,
 ): AgentReviewSeatResult {
-  const cleaned = rawText
+  const stripped = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "");
+  const firstBrace = stripped.indexOf("{");
+  const lastBrace = stripped.lastIndexOf("}");
+  const cleaned =
+    firstBrace !== -1 && lastBrace > firstBrace
+      ? stripped.slice(firstBrace, lastBrace + 1)
+      : stripped;
 
   let parsed: RawLlmSeatResponse;
   try {
@@ -142,7 +148,7 @@ async function callAnthropic(apiKey: string, prompt: string): Promise<string> {
     },
     body: JSON.stringify({
       model,
-      max_tokens: 1024,
+      max_tokens: 2048,
       messages: [{ role: "user", content: prompt }],
     }),
   });
