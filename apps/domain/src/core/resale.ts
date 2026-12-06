@@ -12,13 +12,16 @@ import {
   type IsoDate,
   type ResaleCondition,
   type ResaleIndexValue,
+  type ResaleListing,
   type ResalePriceBand,
+  type ResalePriceSummary,
   type ResalePricePosition,
   type ResaleRiskInput,
   type ResaleRiskLevel,
   type ResaleRiskResult,
   type ResaleRiskSignal,
   type ResaleSkuId,
+  type ResaleTransaction,
   type ScoredResaleTransaction,
 } from "../contracts/index.js";
 
@@ -64,25 +67,81 @@ function median(values: readonly number[]): number | null {
       );
 }
 
-/** Closed transactions for the segment within the trailing 7-day window ending on `date` (inclusive). */
-function windowTransactions(
+/** The trailing 7-day window ending on `asOf` (inclusive) contains `date`. */
+export function isInResaleWindow(date: IsoDate, asOf: IsoDate): boolean {
+  const day = dayNumber(date);
+  const end = dayNumber(asOf);
+  return day <= end && day > end - WINDOW_DAYS;
+}
+
+/** Valid closed transactions for the segment within the trailing 7-day window ending on `date`. */
+export function resaleWindowTransactions<T extends ResaleTransaction>(
   segment: ResaleSegmentKey,
   date: IsoDate,
-  transactions: readonly ScoredResaleTransaction[],
-): ScoredResaleTransaction[] {
-  const end = dayNumber(date);
-  return transactions.filter((t) => {
-    const day = dayNumber(t.closedAt);
-    return (
+  transactions: readonly T[],
+): T[] {
+  return transactions.filter(
+    (t) =>
       t.skuId === segment.skuId &&
       t.condition === segment.condition &&
       TRANSACTION_SOURCES.has(t.sourceId) &&
       Number.isFinite(t.priceJpy) &&
       t.priceJpy > 0 &&
-      day <= end &&
-      day > end - WINDOW_DAYS
-    );
-  });
+      isInResaleWindow(t.closedAt, date),
+  );
+}
+
+/** Median rounded to the yen, or null for no prices. */
+export function resaleMedianJpy(prices: readonly number[]): number | null {
+  const value = median(prices);
+  return value === null ? null : Math.round(value);
+}
+
+/**
+ * Drops prices >= 50% away from the raw median and summarizes the rest
+ * (min / Q1 / median / Q3 / max). Null when nothing is left.
+ */
+export function summarizeResalePrices(prices: readonly number[]): ResalePriceSummary | null {
+  const rawMedian = median(prices);
+  if (rawMedian === null) return null;
+  const kept = prices
+    .filter((p) => Math.abs(p - rawMedian) / rawMedian < OUTLIER_BAND)
+    .toSorted((a, b) => a - b);
+  const minJpy = kept[0];
+  const maxJpy = kept.at(-1);
+  if (minJpy === undefined || maxJpy === undefined) return null;
+  return {
+    sampleCount: kept.length,
+    outlierCount: prices.length - kept.length,
+    minJpy,
+    q1Jpy: Math.round(quantile(kept, 0.25)),
+    medianJpy: Math.round(quantile(kept, 0.5)),
+    q3Jpy: Math.round(quantile(kept, 0.75)),
+    maxJpy,
+  };
+}
+
+/**
+ * Amazon new-price benchmark on `date`: the lowest active new Amazon listing
+ * listed by then. Before any listing is active (history), the lowest price on
+ * the latest Amazon listing date up to `date` carries forward.
+ */
+export function resaleAmazonNewPriceJpy(
+  listings: readonly ResaleListing[],
+  date: IsoDate,
+): number | null {
+  const candidates = listings.filter(
+    (l) => l.sourceId === "amazon" && l.condition === "new" && l.priceJpy > 0 && l.listedAt <= date,
+  );
+  const active = candidates.filter((l) => l.status === "active");
+  const latestListedAt = candidates.reduce<IsoDate | null>(
+    (latest, l) => (latest === null || l.listedAt > latest ? l.listedAt : latest),
+    null,
+  );
+  const prices = (
+    active.length > 0 ? active : candidates.filter((l) => l.listedAt === latestListedAt)
+  ).map((l) => l.priceJpy);
+  return prices.length > 0 ? Math.min(...prices) : null;
 }
 
 export function resaleRiskLevel(score: number): ResaleRiskLevel {
@@ -100,7 +159,7 @@ export function resaleMarketPriceJpy(
   date: IsoDate,
   transactions: readonly ScoredResaleTransaction[],
 ): number | null {
-  return median(windowTransactions(segment, date, transactions).map((t) => t.priceJpy));
+  return median(resaleWindowTransactions(segment, date, transactions).map((t) => t.priceJpy));
 }
 
 /**
@@ -115,18 +174,12 @@ export function computeResaleIndexValue(
   transactions: readonly ScoredResaleTransaction[],
   previousValueJpy: number | null,
 ): ResaleIndexValue {
-  const inWindow = windowTransactions(segment, date, transactions);
+  const inWindow = resaleWindowTransactions(segment, date, transactions);
   const safe = inWindow
     .filter((t) => resaleRiskLevel(t.riskScore) !== "danger")
     .map((t) => t.priceJpy);
-  const rawMedian = median(safe);
-  const kept =
-    rawMedian === null
-      ? []
-      : safe
-          .filter((p) => Math.abs(p - rawMedian) / rawMedian < OUTLIER_BAND)
-          .toSorted((a, b) => a - b);
-  const carriedForward = kept.length === 0;
+  const summary = summarizeResalePrices(safe);
+  const sampleCount = summary?.sampleCount ?? 0;
 
   return {
     segment: {
@@ -137,15 +190,13 @@ export function computeResaleIndexValue(
       method: RESALE_INDEX_METHOD,
     },
     date,
-    valueJpy: carriedForward ? previousValueJpy : Math.round(quantile(kept, 0.5)),
-    sampleCount: kept.length,
-    outlierCount: safe.length - kept.length,
+    valueJpy: summary === null ? previousValueJpy : summary.medianJpy,
+    sampleCount,
+    outlierCount: safe.length - sampleCount,
     riskExcludedCount: inWindow.length - safe.length,
-    provisional: kept.length < MIN_SAMPLES,
-    carriedForward,
-    band: carriedForward
-      ? null
-      : { q1Jpy: Math.round(quantile(kept, 0.25)), q3Jpy: Math.round(quantile(kept, 0.75)) },
+    provisional: sampleCount < MIN_SAMPLES,
+    carriedForward: summary === null,
+    band: summary === null ? null : { q1Jpy: summary.q1Jpy, q3Jpy: summary.q3Jpy },
   };
 }
 

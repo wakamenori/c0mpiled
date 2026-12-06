@@ -3,6 +3,7 @@ import { configureOracles, differs, oracleProperty, pass } from "@tanstack/oracl
 import { describe, expect, it } from "vitest";
 import {
   RESALE_SOURCE_IDS,
+  type ResaleListing,
   type ResaleRiskInput,
   type ResaleRiskLevel,
   type ScoredResaleTransaction,
@@ -10,8 +11,12 @@ import {
 import {
   classifyResalePrice,
   computeResaleIndexValue,
+  isInResaleWindow,
+  resaleAmazonNewPriceJpy,
   resaleMarketPriceJpy,
+  resaleWindowTransactions,
   scoreResaleListingRisk,
+  summarizeResalePrices,
 } from "../core/index.js";
 import { getResaleParser, registeredResaleParsers } from "../parsers/index.js";
 
@@ -471,6 +476,27 @@ oracleProperty<IndexHistory, IndexExpected>({
 // Price band, market reference, and resale parser registration contracts
 // ---------------------------------------------------------------------------
 
+function amazonListing(
+  listedAt: string,
+  priceJpy: number,
+  status: ResaleListing["status"],
+): ResaleListing {
+  return {
+    listingId: `amazon-${listedAt}-${priceJpy}`,
+    sourceId: "amazon",
+    sellerId: "amazon-jp",
+    skuId: "rtx4090",
+    condition: "new",
+    title: "RTX 4090",
+    description: "",
+    imageFingerprint: "amazon",
+    status,
+    listedAt,
+    priceJpy,
+    priceKind: "list_price",
+  };
+}
+
 describe("resale price band and market reference", () => {
   const transactions = toTransactions([
     ...steadyDeals,
@@ -495,6 +521,48 @@ describe("resale price band and market reference", () => {
     expect(resaleMarketPriceJpy({ ...SEGMENT, condition: "new" }, TARGET_DATE, transactions)).toBe(
       null,
     );
+  });
+
+  it("uses one inclusive 7-day window ending on the as-of date", () => {
+    expect(isInResaleWindow(TARGET_DATE, TARGET_DATE)).toBe(true);
+    expect(isInResaleWindow(daysBefore(TARGET_DATE, 6), TARGET_DATE)).toBe(true);
+    expect(isInResaleWindow(daysBefore(TARGET_DATE, 7), TARGET_DATE)).toBe(false);
+    expect(isInResaleWindow(daysBefore(TARGET_DATE, -1), TARGET_DATE)).toBe(false);
+  });
+
+  it("summarizes the same post-exclusion prices the published index uses", () => {
+    fc.assert(
+      fc.property(indexHistoryArb, (h) => {
+        const scored = toTransactions(h.txs);
+        const value = computeResaleIndexValue(SEGMENT, TARGET_DATE, scored, h.previousValueJpy);
+        const safe = resaleWindowTransactions(SEGMENT, TARGET_DATE, scored)
+          .filter((t) => t.riskScore < 61)
+          .map((t) => t.priceJpy);
+        const summary = summarizeResalePrices(safe);
+        expect(summary === null).toBe(value.carriedForward);
+        if (summary === null) return;
+        expect(summary.medianJpy).toBe(value.valueJpy);
+        expect({ q1Jpy: summary.q1Jpy, q3Jpy: summary.q3Jpy }).toEqual(value.band);
+        expect(summary.sampleCount).toBe(value.sampleCount);
+        expect(summary.outlierCount).toBe(value.outlierCount);
+        expect(summary.minJpy).toBeLessThanOrEqual(summary.q1Jpy);
+        expect(summary.q3Jpy).toBeLessThanOrEqual(summary.maxJpy);
+      }),
+      { numRuns: 150, seed: 20261205 },
+    );
+  });
+
+  it("benchmarks Amazon new at the lowest active listing, else the latest retail observation", () => {
+    const listings = [
+      amazonListing(daysBefore(TARGET_DATE, 3), 330_000, "ended"),
+      amazonListing(daysBefore(TARGET_DATE, 2), 320_000, "active"),
+      amazonListing(TARGET_DATE, 340_000, "active"),
+      amazonListing(TARGET_DATE, 345_000, "ended"),
+    ];
+    expect(resaleAmazonNewPriceJpy(listings, TARGET_DATE)).toBe(320_000);
+    expect(resaleAmazonNewPriceJpy(listings, daysBefore(TARGET_DATE, 1))).toBe(320_000);
+    expect(resaleAmazonNewPriceJpy(listings, daysBefore(TARGET_DATE, 3))).toBe(330_000);
+    expect(resaleAmazonNewPriceJpy(listings, daysBefore(TARGET_DATE, 4))).toBeNull();
   });
 });
 

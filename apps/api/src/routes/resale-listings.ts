@@ -1,8 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import { RESALE_CONDITIONS, RESALE_SKU_IDS, type IsoDate } from "@c0mpiled/domain";
+import { RESALE_CONDITIONS, RESALE_SKU_IDS, resaleWindowTransactions } from "@c0mpiled/domain";
 import type { ResaleRepository, StoredResaleRiskScore } from "../db/types.js";
+import { isRiskExcluded, resaleAsOfDate, riskByListing } from "./resale-shared.js";
 
 const querySchema = z.object({
   sku: z.enum(RESALE_SKU_IDS),
@@ -10,7 +11,6 @@ const querySchema = z.object({
 });
 
 const RECENT_TRANSACTIONS_LIMIT = 20;
-const DAY_MS = 86_400_000;
 
 export interface ResaleListingsRouteDeps {
   readonly resaleRepo?: ResaleRepository;
@@ -26,20 +26,6 @@ function toRisk(stored: StoredResaleRiskScore | undefined) {
   };
 }
 
-function countExcludedInWindow(
-  transactions: readonly { readonly closedAt: IsoDate; readonly excludedFromIndex: boolean }[],
-  asOf: IsoDate,
-  days: number,
-): number {
-  const start = new Date(Date.parse(`${asOf}T00:00:00Z`) - (days - 1) * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
-  return transactions.filter((t) => {
-    const day = t.closedAt.slice(0, 10);
-    return t.excludedFromIndex && day >= start && day <= asOf;
-  }).length;
-}
-
 export function createResaleListingsRoute({ resaleRepo }: ResaleListingsRouteDeps) {
   return new Hono().get("/", zValidator("query", querySchema), async (c) => {
     const { sku, condition } = c.req.valid("query");
@@ -53,15 +39,16 @@ export function createResaleListingsRoute({ resaleRepo }: ResaleListingsRouteDep
         ])
       : [[], [], [], [], []];
 
-    const latest = values.at(-1) ?? null;
+    const latest = values.at(-1);
+    const asOfDate = resaleAsOfDate(latest);
     const marketPriceJpy = latest?.valueJpy ?? null;
     const sellerById = new Map(sellers.map((s) => [s.sellerId, s]));
-    const riskByListing = new Map(riskScores.map((r) => [r.listingId, r]));
+    const risks = riskByListing(riskScores);
 
     const activeListings = listings
       .filter((l) => l.status === "active" && l.sourceId !== "amazon")
       .map((l) => {
-        const risk = toRisk(riskByListing.get(l.listingId));
+        const risk = toRisk(risks.get(l.listingId));
         const seller = sellerById.get(l.sellerId);
         const diffJpy = marketPriceJpy === null ? null : l.priceJpy - marketPriceJpy;
         return {
@@ -87,7 +74,7 @@ export function createResaleListingsRoute({ resaleRepo }: ResaleListingsRouteDep
       });
 
     const scoredTransactions = transactions.map((t) => {
-      const risk = toRisk(riskByListing.get(t.listingId));
+      const risk = toRisk(risks.get(t.listingId));
       return {
         transactionId: t.transactionId,
         listingId: t.listingId,
@@ -95,21 +82,25 @@ export function createResaleListingsRoute({ resaleRepo }: ResaleListingsRouteDep
         closedAt: t.closedAt,
         priceJpy: t.priceJpy,
         risk,
-        excludedFromIndex: risk?.level === "danger",
+        excludedFromIndex: isRiskExcluded(risks.get(t.listingId)),
       };
     });
 
-    const asOf = latest?.date ?? scoredTransactions[0]?.closedAt.slice(0, 10) ?? null;
     const riskExcludedTransactions7d =
-      asOf === null ? 0 : countExcludedInWindow(scoredTransactions, asOf, 7);
+      asOfDate === null
+        ? 0
+        : resaleWindowTransactions({ skuId: sku, condition }, asOfDate, transactions).filter((t) =>
+            isRiskExcluded(risks.get(t.listingId)),
+          ).length;
 
     return c.json({
       sku,
       condition,
-      asOfDate: asOf,
+      asOfDate,
       marketPriceJpy,
       riskExcludedTransactions7d,
-      highRiskActiveCount: activeListings.filter((l) => l.risk?.level === "danger").length,
+      highRiskActiveCount: activeListings.filter((l) => isRiskExcluded(risks.get(l.listingId)))
+        .length,
       activeListings,
       recentTransactions: scoredTransactions.slice(0, RECENT_TRANSACTIONS_LIMIT),
     });

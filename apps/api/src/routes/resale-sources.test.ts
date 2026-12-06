@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import type { ResaleListing, ResaleTransaction } from "@c0mpiled/domain";
+import { RESALE_INDEX_METHOD, type ResaleListing, type ResaleTransaction } from "@c0mpiled/domain";
 import { createApp } from "../app.js";
 import { createD1MarketRepository } from "../db/repository.js";
 import { createD1ResaleRepository } from "../db/resale-repository.js";
@@ -153,6 +153,25 @@ async function seededApp() {
       closedAt: "2026-12-04",
     }),
   ]);
+  await resaleRepo.upsertIndexValues([
+    {
+      segment: {
+        skuId: "rtx4090",
+        condition: "used",
+        region: "JP",
+        currency: "JPY",
+        method: RESALE_INDEX_METHOD,
+      },
+      date: "2026-12-05",
+      valueJpy: 290_000,
+      sampleCount: 4,
+      outlierCount: 0,
+      riskExcludedCount: 2,
+      provisional: true,
+      carriedForward: false,
+      band: { q1Jpy: 280_000, q3Jpy: 300_000 },
+    },
+  ]);
   await resaleRepo.upsertRiskScores([
     risk("m-a1", "ok"),
     risk("m-a2", "caution"),
@@ -213,7 +232,7 @@ describe("GET /api/sources/compare", () => {
     expect(body.condition).toBe("used");
   });
 
-  it("returns empty metrics for a segment with no data and keeps the Amazon benchmark", async () => {
+  it("returns no as-of date, window metrics, or Amazon benchmark for a segment without an index", async () => {
     const app = await seededApp();
     const body = (await (
       await app.request("/api/sources/compare?sku=rtx4090&condition=new")
@@ -228,7 +247,7 @@ describe("GET /api/sources/compare", () => {
       minActivePriceJpy: 400_000,
     });
     expect(body.sources[1]).toMatchObject({ sourceId: "yahoo_auctions", activeCount: 0 });
-    expect(body.amazon.lowestNewPriceJpy).toBe(360_000);
+    expect(body.amazon).toEqual({ sourceId: "amazon", lowestNewPriceJpy: null, activeCount: 2 });
   });
 
   it("rejects unknown SKUs and conditions", async () => {

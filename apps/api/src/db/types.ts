@@ -5,6 +5,7 @@ import type {
   ResaleCondition,
   ResaleIndexValue,
   ResaleListing,
+  ResaleParseResult,
   ResaleRiskLevel,
   ResaleSeller,
   ResaleSkuId,
@@ -33,7 +34,15 @@ export interface StoredResaleRiskScore {
   readonly ruleVersion: string;
 }
 
+/** Everything one resale ingest writes; replaces the resale tables wholesale. */
+interface ResaleDataset extends ResaleParseResult {
+  readonly riskScores: readonly StoredResaleRiskScore[];
+  readonly indexValues: readonly ResaleIndexValue[];
+}
+
 export interface ResaleRepository {
+  /** Atomically swaps every resale table for `data` (one D1 batch). */
+  replaceResaleData(data: ResaleDataset): Promise<void>;
   upsertSellers(sellers: readonly ResaleSeller[]): Promise<void>;
   upsertListings(listings: readonly ResaleListing[]): Promise<void>;
   upsertTransactions(transactions: readonly ResaleTransaction[]): Promise<void>;
@@ -50,6 +59,8 @@ export interface ResaleRepository {
     skuId: ResaleSkuId,
     condition: ResaleCondition,
   ): Promise<readonly ResaleIndexValue[]>;
-  listAllLatestIndexValues(): Promise<readonly ResaleIndexValue[]>;
-  listAmazonListings(skuId: ResaleSkuId): Promise<readonly ResaleListing[]>;
+  /** Newest-first values per segment, at most `perSegment` each, in one query. */
+  listLatestIndexValues(perSegment: number): Promise<readonly (readonly ResaleIndexValue[])[]>;
+  /** Amazon listings for `skuId`, or for every SKU when omitted. */
+  listAmazonListings(skuId?: ResaleSkuId): Promise<readonly ResaleListing[]>;
 }

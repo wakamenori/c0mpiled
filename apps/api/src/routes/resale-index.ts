@@ -4,18 +4,15 @@ import { z } from "zod";
 import {
   RESALE_CONDITIONS,
   RESALE_SKU_IDS,
-  resaleRiskLevel,
+  resaleAmazonNewPriceJpy,
   type IsoDate,
-  type ResaleListing,
-  type ResaleTransaction,
+  type ResaleIndexValue,
 } from "@c0mpiled/domain";
 import type { ResaleRepository } from "../db/types.js";
+import { resaleAsOfDate, riskByListing, summarizeSafeWindow } from "./resale-shared.js";
 
 const RANGE_DAYS = { "1W": 7, "1M": 30, "3M": 90, ALL: 180 } as const;
 const THREE_MONTH_DAYS = 90;
-const WINDOW_DAYS = 7;
-const OUTLIER_BAND = 0.5;
-const MIN_SAMPLES = 5;
 const DAY_MS = 86_400_000;
 
 const querySchema = z.object({
@@ -32,55 +29,9 @@ function dayNumber(date: IsoDate): number {
   return Date.parse(`${date}T00:00:00Z`) / DAY_MS;
 }
 
-function quantile(sorted: readonly number[], p: number): number {
-  const pos = (sorted.length - 1) * p;
-  const lo = sorted[Math.floor(pos)] ?? 0;
-  const hi = sorted[Math.ceil(pos)] ?? lo;
-  return Math.round(lo + (hi - lo) * (pos - Math.floor(pos)));
-}
-
 function change(current: number | null, base: number | null) {
   if (current === null || base === null || base === 0) return { jpy: null, ratio: null };
   return { jpy: current - base, ratio: (current - base) / base };
-}
-
-function trailingBand(
-  transactions: readonly ResaleTransaction[],
-  riskScores: ReadonlyMap<string, number>,
-  asOf: IsoDate,
-) {
-  const end = dayNumber(asOf);
-  const safe = transactions
-    .filter((t) => {
-      const day = dayNumber(t.closedAt);
-      return day <= end && day > end - WINDOW_DAYS && t.priceJpy > 0;
-    })
-    .filter((t) => resaleRiskLevel(riskScores.get(t.listingId) ?? 0) !== "danger")
-    .map((t) => t.priceJpy)
-    .toSorted((a, b) => a - b);
-  if (safe.length === 0) return null;
-  const rawMedian = quantile(safe, 0.5);
-  const kept = safe.filter((p) => Math.abs(p - rawMedian) / rawMedian < OUTLIER_BAND);
-  const min = kept[0];
-  const max = kept.at(-1);
-  if (min === undefined || max === undefined) return null;
-  return {
-    min,
-    low: quantile(kept, 0.25),
-    median: quantile(kept, 0.5),
-    high: quantile(kept, 0.75),
-    max,
-  };
-}
-
-function amazonNewByDate(listings: readonly ResaleListing[]): ReadonlyMap<IsoDate, number> {
-  const byDate = new Map<IsoDate, number>();
-  for (const l of listings) {
-    if (l.condition !== "new" || l.priceJpy <= 0) continue;
-    const prev = byDate.get(l.listedAt);
-    byDate.set(l.listedAt, prev === undefined ? l.priceJpy : Math.min(prev, l.priceJpy));
-  }
-  return byDate;
 }
 
 export function createResaleIndexRoute({ resaleRepo }: ResaleIndexRouteDeps) {
@@ -95,22 +46,13 @@ export function createResaleIndexRoute({ resaleRepo }: ResaleIndexRouteDeps) {
         ])
       : [[], [], [], []];
 
-    const latest = values.at(-1) ?? null;
-    const asOfDate = latest?.date ?? null;
+    const latest: ResaleIndexValue | undefined = values.at(-1);
+    const asOfDate = resaleAsOfDate(latest);
     const asOfDay = asOfDate === null ? 0 : dayNumber(asOfDate);
-
-    const amazonByDate = amazonNewByDate(amazonListings);
-    let lastAmazon: number | null = null;
-    const amazonForDate = new Map<IsoDate, number | null>();
-    for (const date of [
-      ...new Set([...amazonByDate.keys(), ...values.map((v) => v.date)]),
-    ].toSorted()) {
-      lastAmazon = amazonByDate.get(date) ?? lastAmazon;
-      amazonForDate.set(date, lastAmazon);
-    }
-
     const valueJpy = latest?.valueJpy ?? null;
-    const amazonNewPriceJpy = asOfDate === null ? null : (amazonForDate.get(asOfDate) ?? null);
+    const publishedBand = valueJpy === null ? null : (latest?.band ?? null);
+    const amazonNewPriceJpy =
+      asOfDate === null ? null : resaleAmazonNewPriceJpy(amazonListings, asOfDate);
     const threeMonthBase =
       values.findLast(
         (v) => v.valueJpy !== null && dayNumber(v.date) <= asOfDay - THREE_MONTH_DAYS,
@@ -118,7 +60,15 @@ export function createResaleIndexRoute({ resaleRepo }: ResaleIndexRouteDeps) {
     const day = change(valueJpy, values.at(-2)?.valueJpy ?? null);
     const threeMonth = change(valueJpy, threeMonthBase?.valueJpy ?? null);
     const vsAmazon = change(valueJpy, amazonNewPriceJpy);
-    const sampleCount = latest?.sampleCount ?? 0;
+    const stats =
+      asOfDate === null || publishedBand === null
+        ? null
+        : summarizeSafeWindow(
+            { skuId: sku, condition },
+            asOfDate,
+            transactions,
+            riskByListing(riskScores),
+          );
 
     return c.json({
       sku,
@@ -134,28 +84,30 @@ export function createResaleIndexRoute({ resaleRepo }: ResaleIndexRouteDeps) {
         amazonNewPriceJpy,
         amazonNewDiffJpy: vsAmazon.jpy,
         amazonNewDiffRatio: vsAmazon.ratio,
-        sampleCount,
+        sampleCount: latest?.sampleCount ?? 0,
         outlierCount: latest?.outlierCount ?? 0,
         riskExcludedCount: latest?.riskExcludedCount ?? 0,
-        provisional: sampleCount < MIN_SAMPLES,
+        provisional: latest?.provisional ?? true,
         carriedForward: latest?.carriedForward ?? false,
       },
       band:
-        asOfDate === null
+        valueJpy === null || publishedBand === null || stats === null
           ? null
-          : trailingBand(
-              transactions,
-              new Map(riskScores.map((r) => [r.listingId, r.score])),
-              asOfDate,
-            ),
+          : {
+              min: stats.minJpy,
+              low: publishedBand.q1Jpy,
+              median: valueJpy,
+              high: publishedBand.q3Jpy,
+              max: stats.maxJpy,
+            },
       series: values
         .filter((v) => dayNumber(v.date) > asOfDay - RANGE_DAYS[range])
         .map((v) => ({
           date: v.date,
           valueJpy: v.valueJpy,
-          amazonNewPriceJpy: amazonForDate.get(v.date) ?? null,
+          amazonNewPriceJpy: resaleAmazonNewPriceJpy(amazonListings, v.date),
           sampleCount: v.sampleCount,
-          provisional: v.sampleCount < MIN_SAMPLES,
+          provisional: v.provisional,
           carriedForward: v.carriedForward,
         })),
     });

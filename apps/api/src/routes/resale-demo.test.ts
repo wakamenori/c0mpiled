@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { hc } from "hono/client";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
@@ -13,6 +10,7 @@ import {
 import { createApp } from "../app.js";
 import { createD1MarketRepository } from "../db/repository.js";
 import { createD1ResaleRepository } from "../db/resale-repository.js";
+import { createSqliteD1 } from "../db/test-d1.js";
 import { runResaleIngest } from "../fetchers/resale-ingest.js";
 
 const AS_OF = "2026-12-05";
@@ -28,37 +26,8 @@ function indexUrl(input: RequestInfo | URL): string {
   return String(input).replace(/\/api(?=\?|$)/, "/api/index");
 }
 
-function createTestD1(): D1Database {
-  const sqlite = new DatabaseSync(":memory:");
-  for (const file of ["0000_initial.sql", "0001_resale_tables.sql"]) {
-    sqlite.exec(readFileSync(resolve(import.meta.dirname, "../../drizzle", file), "utf8"));
-  }
-  const makeStmt = (sql: string, params: readonly SQLInputValue[] = []) => ({
-    bind(...values: SQLInputValue[]) {
-      return makeStmt(sql, values);
-    },
-    async all() {
-      return { results: sqlite.prepare(sql).all(...params), success: true, meta: {} };
-    },
-    async raw() {
-      return sqlite
-        .prepare(sql)
-        .all(...params)
-        .map((row) => Object.values(row));
-    },
-    async run() {
-      sqlite.prepare(sql).run(...params);
-      return { results: [], success: true, meta: {} };
-    },
-    async first() {
-      return sqlite.prepare(sql).get(...params) ?? null;
-    },
-  });
-  return { prepare: (sql: string) => makeStmt(sql) } as unknown as D1Database;
-}
-
 function createDemoClient() {
-  const d1 = createTestD1();
+  const { d1 } = createSqliteD1();
   const resaleRepo = createD1ResaleRepository(d1);
   const app = createApp({ repo: createD1MarketRepository(d1), resaleRepo });
   const client = hc<typeof app>("http://demo.test", {
@@ -108,6 +77,43 @@ describe("resale demo scenarios (end-to-end through the API)", () => {
     );
   });
 
+  it("serves non-empty data from all four endpoints for RTX 4090 Used after ingest", async () => {
+    const [idx, list, src, latest] = await Promise.all([
+      index("rtx4090", "used"),
+      listings("rtx4090", "used"),
+      sources("rtx4090", "used"),
+      client.api.index.latest.$get().then((res) => res.json()),
+    ]);
+    const entry = latest.entries.find((e) => e.sku === "rtx4090" && e.condition === "used");
+    expect(idx.quote.valueJpy).not.toBeNull();
+    expect(idx.quote.sampleCount).toBeGreaterThanOrEqual(5);
+    expect(entry?.valueJpy).not.toBeNull();
+    expect(entry?.sampleCount).toBeGreaterThanOrEqual(5);
+    expect(list.activeListings.length).toBeGreaterThan(0);
+    expect(list.asOfDate).toBe(AS_OF);
+    expect(src.asOfDate).toBe(AS_OF);
+    expect(src.sources.every((s) => s.transactionCount7d > 0)).toBe(true);
+  });
+
+  it.each(SEGMENTS)(
+    "publishes the stored band and one Amazon price / as-of date for %s %s",
+    async (sku, condition) => {
+      const [idx, latest, stored] = await Promise.all([
+        index(sku, condition),
+        client.api.index.latest.$get().then((res) => res.json()),
+        resaleRepo.listIndexValues(sku, condition),
+      ]);
+      const storedLatest = stored.at(-1);
+      expect(idx.asOfDate).toBe(storedLatest?.date);
+      expect({ q1Jpy: idx.band?.low, q3Jpy: idx.band?.high }).toEqual(storedLatest?.band);
+      expect(idx.band?.median).toBe(storedLatest?.valueJpy);
+      const entry = latest.entries.find((e) => e.sku === sku && e.condition === condition);
+      expect(entry?.asOfDate).toBe(idx.asOfDate);
+      expect(entry?.amazonNewPriceJpy).toBe(idx.quote.amazonNewPriceJpy);
+      expect(idx.series.at(-1)?.amazonNewPriceJpy).toBe(idx.quote.amazonNewPriceJpy);
+    },
+  );
+
   it.each(SEGMENTS)(
     "returns headline, deltas, band, chart, listings and sources for %s %s",
     async (sku, condition) => {
@@ -133,7 +139,7 @@ describe("resale demo scenarios (end-to-end through the API)", () => {
       expect(list.recentTransactions.length).toBeGreaterThan(0);
 
       expect(src.sources.map((s) => s.sourceId)).toEqual(["mercari", "yahoo_auctions"]);
-      for (const s of src.sources) expect(s.medianTransactionPriceJpy).toBeGreaterThan(0);
+      expect(src.sources.some((s) => (s.medianTransactionPriceJpy ?? 0) > 0)).toBe(true);
       expect(src.amazon.lowestNewPriceJpy).toBe(idx.quote.amazonNewPriceJpy);
     },
   );

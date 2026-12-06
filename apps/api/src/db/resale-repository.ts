@@ -1,13 +1,19 @@
+import type { BatchItem } from "drizzle-orm/batch";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
+  RESALE_CONDITIONS,
   RESALE_INDEX_METHOD,
+  RESALE_SKU_IDS,
+  RESALE_SOURCE_IDS,
   type ResaleCondition,
   type ResaleIndexValue,
   type ResaleListing,
   type ResaleRiskLevel,
+  type ResaleSeller,
   type ResaleSkuId,
-  type ResaleSourceId,
+  type ResaleTransaction,
+  type ResaleTransactionSourceId,
 } from "@c0mpiled/domain";
 import {
   resaleIndexValuesTable,
@@ -16,58 +22,132 @@ import {
   resaleSellersTable,
   resaleTransactionsTable,
 } from "./schema.js";
-import type { ResaleRepository } from "./types.js";
+import type { ResaleRepository, StoredResaleRiskScore } from "./types.js";
+
+/** D1 caps bound parameters per statement at 100. */
+const D1_MAX_PARAMS = 100;
+const TRANSACTION_SOURCE_IDS: readonly ResaleTransactionSourceId[] = RESALE_SOURCE_IDS.filter(
+  (id): id is ResaleTransactionSourceId => id !== "amazon",
+);
+const LISTING_STATUSES: readonly ResaleListing["status"][] = ["active", "sold", "ended"];
+const PRICE_KINDS: readonly ResaleListing["priceKind"][] = ["ask", "current_bid", "list_price"];
+const RISK_LEVELS: readonly ResaleRiskLevel[] = ["ok", "caution", "danger"];
 
 function segmentKey(skuId: ResaleSkuId, condition: ResaleCondition): string {
   return `${skuId}:${condition}`;
 }
 
-function asSourceId(raw: string): ResaleSourceId {
-  if (raw === "mercari" || raw === "yahoo_auctions" || raw === "amazon") return raw;
-  return "mercari";
+function oneOf<T extends string>(allowed: readonly T[], field: string): (raw: string) => T {
+  return (raw) => {
+    const match = allowed.find((v) => v === raw);
+    if (match === undefined) throw new Error(`Unknown resale ${field} in D1 row: ${raw}`);
+    return match;
+  };
 }
 
-function asCondition(raw: string): ResaleCondition {
-  return raw === "new" ? "new" : "used";
+const asSkuId = oneOf(RESALE_SKU_IDS, "sku");
+const asSourceId = oneOf(RESALE_SOURCE_IDS, "source");
+const asTransactionSourceId = oneOf(TRANSACTION_SOURCE_IDS, "transaction source");
+const asCondition = oneOf(RESALE_CONDITIONS, "condition");
+const asStatus = oneOf(LISTING_STATUSES, "listing status");
+const asPriceKind = oneOf(PRICE_KINDS, "price kind");
+const asRiskLevel = oneOf(RISK_LEVELS, "risk level");
+
+function chunks<T>(items: readonly T[], columns: number): T[][] {
+  const size = Math.max(1, Math.floor(D1_MAX_PARAMS / columns));
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
 }
 
-function asStatus(raw: string): ResaleListing["status"] {
-  if (raw === "active" || raw === "sold" || raw === "ended") return raw;
-  return "active";
+function sellerRow(s: ResaleSeller): typeof resaleSellersTable.$inferInsert {
+  return {
+    sellerId: s.sellerId,
+    sourceId: s.sourceId,
+    reviewCount: s.reviewCount,
+    registeredAt: s.registeredAt,
+    badRatingRate: s.badRatingRate,
+  };
 }
 
-function asPriceKind(raw: string): ResaleListing["priceKind"] {
-  if (raw === "ask" || raw === "current_bid" || raw === "list_price") return raw;
-  return "ask";
+function listingRow(l: ResaleListing): typeof resaleListingsTable.$inferInsert {
+  return {
+    listingId: l.listingId,
+    sourceId: l.sourceId,
+    sellerId: l.sellerId,
+    skuId: l.skuId,
+    condition: l.condition,
+    title: l.title,
+    description: l.description,
+    imageFingerprint: l.imageFingerprint,
+    status: l.status,
+    listedAt: l.listedAt,
+    priceJpy: l.priceJpy,
+    priceKind: l.priceKind,
+  };
 }
 
-function asRiskLevel(raw: string): ResaleRiskLevel {
-  if (raw === "ok" || raw === "caution" || raw === "danger") return raw;
-  return "ok";
+function transactionRow(t: ResaleTransaction): typeof resaleTransactionsTable.$inferInsert {
+  return {
+    transactionId: t.transactionId,
+    listingId: t.listingId,
+    sourceId: t.sourceId,
+    skuId: t.skuId,
+    condition: t.condition,
+    closedAt: t.closedAt,
+    priceJpy: t.priceJpy,
+  };
 }
 
-function asSkuId(raw: string): ResaleSkuId {
-  switch (raw) {
-    case "rtx4090":
-    case "b300":
-    case "b200":
-    case "h200":
-    case "h100":
-    case "a100":
-    case "rtxpro6000":
-      return raw;
-    default:
-      return "rtx4090";
-  }
+function riskScoreRow(r: StoredResaleRiskScore): typeof resaleListingRiskScoresTable.$inferInsert {
+  return {
+    listingId: r.listingId,
+    score: r.score,
+    level: r.level,
+    reason: r.reason,
+    ruleVersion: r.ruleVersion,
+  };
+}
+
+function indexValueRow(v: ResaleIndexValue) {
+  return {
+    segmentKey: segmentKey(v.segment.skuId, v.segment.condition),
+    skuId: v.segment.skuId,
+    condition: v.segment.condition,
+    date: v.date,
+    valueJpy: v.valueJpy,
+    sampleCount: v.sampleCount,
+    outlierCount: v.outlierCount,
+    riskExcludedCount: v.riskExcludedCount,
+    provisional: v.provisional ? 1 : 0,
+    carriedForward: v.carriedForward ? 1 : 0,
+    bandQ1Jpy: v.band?.q1Jpy ?? null,
+    bandQ3Jpy: v.band?.q3Jpy ?? null,
+  } satisfies typeof resaleIndexValuesTable.$inferInsert;
+}
+
+function toListing(r: typeof resaleListingsTable.$inferSelect): ResaleListing {
+  return {
+    listingId: r.listingId,
+    sourceId: asSourceId(r.sourceId),
+    sellerId: r.sellerId,
+    skuId: asSkuId(r.skuId),
+    condition: asCondition(r.condition),
+    title: r.title,
+    description: r.description,
+    imageFingerprint: r.imageFingerprint,
+    status: asStatus(r.status),
+    listedAt: r.listedAt,
+    priceJpy: r.priceJpy,
+    priceKind: asPriceKind(r.priceKind),
+  };
 }
 
 function toIndexValue(row: typeof resaleIndexValuesTable.$inferSelect): ResaleIndexValue {
-  const skuId = asSkuId(row.skuId);
-  const condition = asCondition(row.condition);
   return {
     segment: {
-      skuId,
-      condition,
+      skuId: asSkuId(row.skuId),
+      condition: asCondition(row.condition),
       region: "JP",
       currency: "JPY",
       method: RESALE_INDEX_METHOD,
@@ -90,61 +170,72 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
   const db = drizzle(d1);
 
   return {
+    async replaceResaleData(data) {
+      const inserts: BatchItem<"sqlite">[] = [
+        ...chunks(data.sellers.map(sellerRow), 5).map((rows) =>
+          db.insert(resaleSellersTable).values(rows),
+        ),
+        ...chunks(data.listings.map(listingRow), 12).map((rows) =>
+          db.insert(resaleListingsTable).values(rows),
+        ),
+        ...chunks(data.transactions.map(transactionRow), 7).map((rows) =>
+          db.insert(resaleTransactionsTable).values(rows),
+        ),
+        ...chunks(data.riskScores.map(riskScoreRow), 5).map((rows) =>
+          db.insert(resaleListingRiskScoresTable).values(rows),
+        ),
+        ...chunks(data.indexValues.map(indexValueRow), 12).map((rows) =>
+          db.insert(resaleIndexValuesTable).values(rows),
+        ),
+      ];
+      await db.batch([
+        db.delete(resaleSellersTable),
+        db.delete(resaleListingsTable),
+        db.delete(resaleTransactionsTable),
+        db.delete(resaleListingRiskScoresTable),
+        db.delete(resaleIndexValuesTable),
+        ...inserts,
+      ]);
+    },
+
     async upsertSellers(sellers) {
       await Promise.all(
-        sellers.map((s) =>
-          db
+        sellers.map((s) => {
+          const row = sellerRow(s);
+          return db
             .insert(resaleSellersTable)
-            .values({
-              sellerId: s.sellerId,
-              sourceId: s.sourceId,
-              reviewCount: s.reviewCount,
-              registeredAt: s.registeredAt,
-              badRatingRate: s.badRatingRate,
-            })
+            .values(row)
             .onConflictDoUpdate({
               target: resaleSellersTable.sellerId,
               set: {
-                reviewCount: s.reviewCount,
-                registeredAt: s.registeredAt,
-                badRatingRate: s.badRatingRate,
+                reviewCount: row.reviewCount,
+                registeredAt: row.registeredAt,
+                badRatingRate: row.badRatingRate,
               },
-            }),
-        ),
+            });
+        }),
       );
     },
 
     async upsertListings(listings) {
       await Promise.all(
-        listings.map((l) =>
-          db
+        listings.map((l) => {
+          const row = listingRow(l);
+          return db
             .insert(resaleListingsTable)
-            .values({
-              listingId: l.listingId,
-              sourceId: l.sourceId,
-              sellerId: l.sellerId,
-              skuId: l.skuId,
-              condition: l.condition,
-              title: l.title,
-              description: l.description,
-              imageFingerprint: l.imageFingerprint,
-              status: l.status,
-              listedAt: l.listedAt,
-              priceJpy: l.priceJpy,
-              priceKind: l.priceKind,
-            })
+            .values(row)
             .onConflictDoUpdate({
               target: resaleListingsTable.listingId,
               set: {
-                title: l.title,
-                description: l.description,
-                imageFingerprint: l.imageFingerprint,
-                status: l.status,
-                priceJpy: l.priceJpy,
-                priceKind: l.priceKind,
+                title: row.title,
+                description: row.description,
+                imageFingerprint: row.imageFingerprint,
+                status: row.status,
+                priceJpy: row.priceJpy,
+                priceKind: row.priceKind,
               },
-            }),
-        ),
+            });
+        }),
       );
     },
 
@@ -153,21 +244,10 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
         transactions.map((t) =>
           db
             .insert(resaleTransactionsTable)
-            .values({
-              transactionId: t.transactionId,
-              listingId: t.listingId,
-              sourceId: t.sourceId,
-              skuId: t.skuId,
-              condition: t.condition,
-              closedAt: t.closedAt,
-              priceJpy: t.priceJpy,
-            })
+            .values(transactionRow(t))
             .onConflictDoUpdate({
               target: resaleTransactionsTable.transactionId,
-              set: {
-                closedAt: t.closedAt,
-                priceJpy: t.priceJpy,
-              },
+              set: { closedAt: t.closedAt, priceJpy: t.priceJpy },
             }),
         ),
       );
@@ -178,21 +258,10 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
         scores.map((r) =>
           db
             .insert(resaleListingRiskScoresTable)
-            .values({
-              listingId: r.listingId,
-              score: r.score,
-              level: r.level,
-              reason: r.reason,
-              ruleVersion: r.ruleVersion,
-            })
+            .values(riskScoreRow(r))
             .onConflictDoUpdate({
               target: resaleListingRiskScoresTable.listingId,
-              set: {
-                score: r.score,
-                level: r.level,
-                reason: r.reason,
-                ruleVersion: r.ruleVersion,
-              },
+              set: { score: r.score, level: r.level, reason: r.reason, ruleVersion: r.ruleVersion },
             }),
         ),
       );
@@ -200,37 +269,25 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
 
     async upsertIndexValues(values) {
       await Promise.all(
-        values.map((v) =>
-          db
+        values.map((v) => {
+          const row = indexValueRow(v);
+          return db
             .insert(resaleIndexValuesTable)
-            .values({
-              segmentKey: segmentKey(v.segment.skuId, v.segment.condition),
-              skuId: v.segment.skuId,
-              condition: v.segment.condition,
-              date: v.date,
-              valueJpy: v.valueJpy,
-              sampleCount: v.sampleCount,
-              outlierCount: v.outlierCount,
-              riskExcludedCount: v.riskExcludedCount,
-              provisional: v.provisional ? 1 : 0,
-              carriedForward: v.carriedForward ? 1 : 0,
-              bandQ1Jpy: v.band?.q1Jpy ?? null,
-              bandQ3Jpy: v.band?.q3Jpy ?? null,
-            })
+            .values(row)
             .onConflictDoUpdate({
               target: [resaleIndexValuesTable.segmentKey, resaleIndexValuesTable.date],
               set: {
-                valueJpy: v.valueJpy,
-                sampleCount: v.sampleCount,
-                outlierCount: v.outlierCount,
-                riskExcludedCount: v.riskExcludedCount,
-                provisional: v.provisional ? 1 : 0,
-                carriedForward: v.carriedForward ? 1 : 0,
-                bandQ1Jpy: v.band?.q1Jpy ?? null,
-                bandQ3Jpy: v.band?.q3Jpy ?? null,
+                valueJpy: row.valueJpy,
+                sampleCount: row.sampleCount,
+                outlierCount: row.outlierCount,
+                riskExcludedCount: row.riskExcludedCount,
+                provisional: row.provisional,
+                carriedForward: row.carriedForward,
+                bandQ1Jpy: row.bandQ1Jpy,
+                bandQ3Jpy: row.bandQ3Jpy,
               },
-            }),
-        ),
+            });
+        }),
       );
     },
 
@@ -253,20 +310,7 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
           and(eq(resaleListingsTable.skuId, skuId), eq(resaleListingsTable.condition, condition)),
         )
         .orderBy(desc(resaleListingsTable.listedAt));
-      return rows.map((r) => ({
-        listingId: r.listingId,
-        sourceId: asSourceId(r.sourceId),
-        sellerId: r.sellerId,
-        skuId: asSkuId(r.skuId),
-        condition: asCondition(r.condition),
-        title: r.title,
-        description: r.description,
-        imageFingerprint: r.imageFingerprint,
-        status: asStatus(r.status),
-        listedAt: r.listedAt,
-        priceJpy: r.priceJpy,
-        priceKind: asPriceKind(r.priceKind),
-      }));
+      return rows.map(toListing);
     },
 
     async listTransactions(skuId, condition) {
@@ -283,7 +327,7 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
       return rows.map((r) => ({
         transactionId: r.transactionId,
         listingId: r.listingId,
-        sourceId: r.sourceId === "yahoo_auctions" ? "yahoo_auctions" : "mercari",
+        sourceId: asTransactionSourceId(r.sourceId),
         skuId: asSkuId(r.skuId),
         condition: asCondition(r.condition),
         closedAt: r.closedAt,
@@ -303,27 +347,26 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
     },
 
     async listIndexValues(skuId, condition) {
-      const key = segmentKey(skuId, condition);
       const rows = await db
         .select()
         .from(resaleIndexValuesTable)
-        .where(eq(resaleIndexValuesTable.segmentKey, key))
+        .where(eq(resaleIndexValuesTable.segmentKey, segmentKey(skuId, condition)))
         .orderBy(asc(resaleIndexValuesTable.date));
       return rows.map(toIndexValue);
     },
 
-    async listAllLatestIndexValues() {
+    async listLatestIndexValues(perSegment) {
       const rows = await db
         .select()
         .from(resaleIndexValuesTable)
         .orderBy(desc(resaleIndexValuesTable.date));
-      const latestBySegment = new Map<string, ResaleIndexValue>();
+      const bySegment = new Map<string, ResaleIndexValue[]>();
       for (const r of rows) {
-        if (!latestBySegment.has(r.segmentKey)) {
-          latestBySegment.set(r.segmentKey, toIndexValue(r));
-        }
+        const values = bySegment.get(r.segmentKey) ?? [];
+        if (values.length < perSegment) values.push(toIndexValue(r));
+        bySegment.set(r.segmentKey, values);
       }
-      return [...latestBySegment.values()];
+      return [...bySegment.values()];
     },
 
     async listAmazonListings(skuId) {
@@ -331,23 +374,13 @@ export function createD1ResaleRepository(d1: D1Database): ResaleRepository {
         .select()
         .from(resaleListingsTable)
         .where(
-          and(eq(resaleListingsTable.skuId, skuId), eq(resaleListingsTable.sourceId, "amazon")),
+          and(
+            eq(resaleListingsTable.sourceId, "amazon"),
+            skuId === undefined ? undefined : eq(resaleListingsTable.skuId, skuId),
+          ),
         )
         .orderBy(asc(resaleListingsTable.listedAt));
-      return rows.map((r) => ({
-        listingId: r.listingId,
-        sourceId: "amazon",
-        sellerId: r.sellerId,
-        skuId: asSkuId(r.skuId),
-        condition: asCondition(r.condition),
-        title: r.title,
-        description: r.description,
-        imageFingerprint: r.imageFingerprint,
-        status: asStatus(r.status),
-        listedAt: r.listedAt,
-        priceJpy: r.priceJpy,
-        priceKind: asPriceKind(r.priceKind),
-      }));
+      return rows.map(toListing);
     },
   };
 }

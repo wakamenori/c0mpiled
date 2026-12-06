@@ -4,11 +4,14 @@ import { z } from "zod";
 import {
   RESALE_CONDITIONS,
   RESALE_SKU_IDS,
+  resaleAmazonNewPriceJpy,
+  resaleMedianJpy,
+  resaleWindowTransactions,
   type ResaleListing,
-  type ResaleTransaction,
   type ResaleTransactionSourceId,
 } from "@c0mpiled/domain";
 import type { ResaleRepository } from "../db/types.js";
+import { isRiskExcluded, resaleAsOfDate, riskByListing } from "./resale-shared.js";
 
 const querySchema = z.object({
   sku: z.enum(RESALE_SKU_IDS),
@@ -16,30 +19,9 @@ const querySchema = z.object({
 });
 
 const TRANSACTION_SOURCE_IDS: readonly ResaleTransactionSourceId[] = ["mercari", "yahoo_auctions"];
-const WINDOW_DAYS = 7;
-const DAY_MS = 86_400_000;
-
-function dayNumber(date: string): number {
-  return Date.parse(`${date}T00:00:00Z`) / DAY_MS;
-}
-
-function median(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = values.toSorted((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const hi = sorted[mid] ?? 0;
-  return sorted.length % 2 === 1 ? hi : Math.round(((sorted[mid - 1] ?? hi) + hi) / 2);
-}
 
 function isActive(l: ResaleListing): boolean {
   return l.status === "active" && l.priceJpy > 0;
-}
-
-function latestDate(transactions: readonly ResaleTransaction[]): string | null {
-  return transactions.reduce<string | null>(
-    (latest, t) => (latest === null || t.closedAt > latest ? t.closedAt : latest),
-    null,
-  );
 }
 
 export interface ResaleSourcesRouteDeps {
@@ -49,52 +31,45 @@ export interface ResaleSourcesRouteDeps {
 export function createResaleSourcesRoute({ resaleRepo }: ResaleSourcesRouteDeps) {
   return new Hono().get("/compare", zValidator("query", querySchema), async (c) => {
     const { sku, condition } = c.req.valid("query");
-    const [listings, transactions, riskScores, amazonListings] = resaleRepo
+    const [values, listings, transactions, riskScores, amazonListings] = resaleRepo
       ? await Promise.all([
+          resaleRepo.listIndexValues(sku, condition),
           resaleRepo.listListings(sku, condition),
           resaleRepo.listTransactions(sku, condition),
           resaleRepo.listRiskScores(),
           resaleRepo.listAmazonListings(sku),
         ])
-      : [[], [], [], []];
+      : [[], [], [], [], []];
 
-    const dangerListingIds = new Set(
-      riskScores.filter((r) => r.level === "danger").map((r) => r.listingId),
-    );
-    const asOfDate = latestDate(transactions);
-    const windowEnd = asOfDate === null ? Number.NaN : dayNumber(asOfDate);
-    const inWindow = (t: ResaleTransaction) => {
-      const day = dayNumber(t.closedAt);
-      return day <= windowEnd && day > windowEnd - WINDOW_DAYS;
-    };
+    const asOfDate = resaleAsOfDate(values.at(-1));
+    const risks = riskByListing(riskScores);
+    const isSafe = (listingId: string) => !isRiskExcluded(risks.get(listingId));
+    const windowTransactions =
+      asOfDate === null
+        ? []
+        : resaleWindowTransactions({ skuId: sku, condition }, asOfDate, transactions);
 
     const sources = TRANSACTION_SOURCE_IDS.map((sourceId) => {
-      const sourceTransactions = transactions.filter(
-        (t) => t.sourceId === sourceId && t.priceJpy > 0 && inWindow(t),
-      );
+      const sourceTransactions = windowTransactions.filter((t) => t.sourceId === sourceId);
       const safeTransactionPrices = sourceTransactions
-        .filter((t) => !dangerListingIds.has(t.listingId))
+        .filter((t) => isSafe(t.listingId))
         .map((t) => t.priceJpy);
       const activeListings = listings.filter((l) => l.sourceId === sourceId && isActive(l));
       const safeActivePrices = activeListings
-        .filter((l) => !dangerListingIds.has(l.listingId))
+        .filter((l) => isSafe(l.listingId))
         .map((l) => l.priceJpy);
 
       return {
         sourceId,
-        medianTransactionPriceJpy: median(safeTransactionPrices),
+        medianTransactionPriceJpy: resaleMedianJpy(safeTransactionPrices),
         transactionCount7d: safeTransactionPrices.length,
         riskExcludedTransactions7d: sourceTransactions.length - safeTransactionPrices.length,
         activeCount: safeActivePrices.length,
         riskExcludedActiveCount: activeListings.length - safeActivePrices.length,
         minActivePriceJpy: safeActivePrices.length > 0 ? Math.min(...safeActivePrices) : null,
-        medianActivePriceJpy: median(safeActivePrices),
+        medianActivePriceJpy: resaleMedianJpy(safeActivePrices),
       };
     });
-
-    const amazonNewPrices = amazonListings
-      .filter((l) => l.condition === "new" && isActive(l))
-      .map((l) => l.priceJpy);
 
     return c.json({
       sku,
@@ -103,8 +78,9 @@ export function createResaleSourcesRoute({ resaleRepo }: ResaleSourcesRouteDeps)
       sources,
       amazon: {
         sourceId: "amazon" as const,
-        lowestNewPriceJpy: amazonNewPrices.length > 0 ? Math.min(...amazonNewPrices) : null,
-        activeCount: amazonNewPrices.length,
+        lowestNewPriceJpy:
+          asOfDate === null ? null : resaleAmazonNewPriceJpy(amazonListings, asOfDate),
+        activeCount: amazonListings.filter((l) => l.condition === "new" && isActive(l)).length,
       },
     });
   });
