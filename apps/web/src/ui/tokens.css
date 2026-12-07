@@ -1,0 +1,194 @@
+/*
+ * GPU Price Finder design tokens.
+ * Generated with the design-tokens skill; direction from the frontend-design skill:
+ * "Screened market" — a white, quiet inspection report where the scam filter is the
+ * one loud element. Philosophy: Swiss / Rams-style restraint, 4px base grid.
+ *
+ * Deviation from the skill default: the app is white-first by brief, so the dark palette
+ * is opt-in through [data-theme="dark"] only and does not follow prefers-color-scheme.
+ */
+:root {
+  color-scheme: light;
+
+  /* Color — background */
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #ffffff;
+  --color-bg-tertiary: #f6f7f9;
+  --color-bg-inverse: #15171c;
+
+  /* Color — text */
+  --color-text-primary: #15171c;
+  --color-text-secondary: #5b616e;
+  --color-text-tertiary: #8b919c;
+  --color-text-inverse: #ffffff;
+  --color-text-link: #15171c;
+
+  /* Color — border */
+  --color-border-primary: #e6e8ec;
+  --color-border-secondary: #f0f1f4;
+  --color-border-strong: #c9cdd4;
+  --color-border-focus: #2457f5;
+
+  /* Color — accent (market / fair price) */
+  --color-accent-primary: #2457f5;
+  --color-accent-primary-hover: #1a46d6;
+  --color-accent-primary-active: #1538ad;
+  --color-accent-primary-soft: #ebf0ff;
+  --color-accent-secondary: #15171c;
+
+  /* Color — status */
+  --color-status-success: #10805a;
+  --color-status-success-soft: #e7f5ee;
+  --color-status-success-line: #a6d9c1;
+  --color-status-warning: #b54708;
+  --color-status-warning-soft: #fff5e6;
+  --color-status-warning-line: #f4cf9e;
+  --color-status-error: #d92d20;
+  --color-status-error-strong: #b42318;
+  --color-status-error-soft: #fef3f2;
+  --color-status-error-line: #f5c2bd;
+  --color-status-info: #2457f5;
+
+  /* Color — price-scale zones */
+  --color-zone-too-low: #f7c9c4;
+  --color-zone-too-low-alt: #fbe3e0;
+  --color-zone-good: #a6d9c1;
+  --color-zone-fair: #2457f5;
+  --color-zone-high: #dcdfe4;
+  --color-chart-grid: #eff1f4;
+
+  --color-surface-overlay: rgb(21 23 28 / 40%);
+
+  /* Spacing — 4px base */
+  --space-0: 0;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --space-8: 32px;
+  --space-9: 48px;
+  --space-10: 64px;
+  --space-11: 96px;
+  --space-12: 128px;
+
+  /* Typography */
+  --font-family-display:
+    "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-family-body: var(--font-family-display);
+  --font-family-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 14px;
+  --font-size-md: 15px;
+  --font-size-lg: 17px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 24px;
+  --font-size-3xl: 32px;
+  --font-size-4xl: 44px;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.15;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.65;
+
+  --letter-spacing-tight: -0.025em;
+  --letter-spacing-normal: 0;
+  --letter-spacing-wide: 0.02em;
+
+  /* Layout */
+  --max-width-content: 680px;
+  --max-width-wide: 960px;
+  --max-width-page: 1180px;
+  --side-column: 340px;
+
+  --border-radius-sm: 6px;
+  --border-radius-md: 10px;
+  --border-radius-lg: 16px;
+  --border-radius-full: 999px;
+
+  --shadow-sm: 0 1px 2px rgb(21 23 28 / 6%);
+  --shadow-md: 0 4px 16px -4px rgb(21 23 28 / 10%);
+  --shadow-lg: 0 16px 40px -12px rgb(21 23 28 / 18%);
+  --shadow-focus: 0 0 0 3px rgb(36 87 245 / 25%);
+  --shadow-alert: 0 12px 32px -16px rgb(217 45 32 / 45%);
+
+  /* Motion */
+  --duration-instant: 50ms;
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+  --duration-slow: 400ms;
+  --duration-slower: 600ms;
+
+  --easing-default: cubic-bezier(0.4, 0, 0.2, 1);
+  --easing-in: cubic-bezier(0.4, 0, 1, 1);
+  --easing-out: cubic-bezier(0, 0, 0.2, 1);
+  --easing-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Breakpoints (reference only; CSS media queries cannot read custom properties) */
+  --breakpoint-sm: 375px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg-primary: #0f1115;
+  --color-bg-secondary: #15181e;
+  --color-bg-tertiary: #1c2027;
+  --color-bg-inverse: #eceef2;
+
+  --color-text-primary: #eceef2;
+  --color-text-secondary: #a3a9b4;
+  --color-text-tertiary: #6f7682;
+  --color-text-inverse: #0f1115;
+  --color-text-link: #eceef2;
+
+  --color-border-primary: #262a32;
+  --color-border-secondary: #1e2229;
+  --color-border-strong: #3a3f49;
+  --color-border-focus: #6b8cff;
+
+  --color-accent-primary: #6b8cff;
+  --color-accent-primary-hover: #87a1ff;
+  --color-accent-primary-active: #a3b7ff;
+  --color-accent-primary-soft: #1b2448;
+  --color-accent-secondary: #eceef2;
+
+  --color-status-success: #4cc596;
+  --color-status-success-soft: #12291f;
+  --color-status-success-line: #1f5a41;
+  --color-status-warning: #f0a54a;
+  --color-status-warning-soft: #2c1f0e;
+  --color-status-warning-line: #6a4515;
+  --color-status-error: #ff6b5e;
+  --color-status-error-strong: #ff8a80;
+  --color-status-error-soft: #2d1513;
+  --color-status-error-line: #6e2a24;
+  --color-status-info: #6b8cff;
+
+  --color-zone-too-low: #6e2a24;
+  --color-zone-too-low-alt: #4a1d19;
+  --color-zone-good: #1f5a41;
+  --color-zone-fair: #6b8cff;
+  --color-zone-high: #3a3f49;
+  --color-chart-grid: #1e2229;
+
+  --color-surface-overlay: rgb(0 0 0 / 60%);
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-md: 0 4px 16px -4px rgb(0 0 0 / 50%);
+  --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 60%);
+  --shadow-focus: 0 0 0 3px rgb(107 140 255 / 35%);
+  --shadow-alert: 0 12px 32px -16px rgb(0 0 0 / 70%);
+}

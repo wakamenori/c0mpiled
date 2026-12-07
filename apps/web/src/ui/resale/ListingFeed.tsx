@@ -37,7 +37,13 @@ function ListingRow({
           {listing.priceKind === "current_bid" ? " · Current bid" : ""} · Listed{" "}
           {shortDate(listing.listedAt)}
         </div>
-        {caution ? <div className="s reason">{caution.reason}</div> : null}
+        {caution ? (
+          <ul className={`signals sig-${caution.level}`} aria-label="Scam signals">
+            {caution.reason.split("; ").map((signal) => (
+              <li key={signal}>{signal}</li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       <div className="item-scale">
         <PriceScale market={market} price={listing.priceJpy} />
@@ -102,26 +108,36 @@ export function ListingFeed({ listings, riskyListings, market, name }: Props) {
           ))}
         </div>
       </div>
-      {shown.length === 0 ? <p className="empty">No listings on this site right now.</p> : null}
-      {shown.map((l) => (
-        <ListingRow key={l.listingId} listing={l} market={market} best={l.listingId === bestId} />
-      ))}
       {hidden.length > 0 ? (
-        <div className="hidden-risky">
-          <b>
-            ⚠ {hidden.length} risky {hidden.length === 1 ? "listing" : "listings"}{" "}
-            {showRisky ? "shown" : "hidden"}
-          </b>
-          <span className="num">
-            {jpy(Math.min(...hidden.map((l) => l.priceJpy)))}–
-            {jpy(Math.max(...hidden.map((l) => l.priceJpy)))} from accounts and listings that match
-            scam patterns. Not real deals.
-          </span>
-          <button type="button" className="link" onClick={() => setShowRisky(!showRisky)}>
+        <div className={showRisky ? "screen open" : "screen"}>
+          <div className="screen-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22">
+              <path d="M12 2.5 4 5.5v6c0 4.7 3.4 8.8 8 10 4.6-1.2 8-5.3 8-10v-6l-8-3Z" />
+              <path d="m8.5 8.5 7 7m0-7-7 7" className="x" />
+            </svg>
+          </div>
+          <div className="screen-body">
+            <b>
+              <span className="screen-count num">{hidden.length}</span> risky{" "}
+              {hidden.length === 1 ? "listing" : "listings"} {showRisky ? "shown" : "hidden"}
+            </b>
+            <span className="num">
+              {jpy(Math.min(...hidden.map((l) => l.priceJpy)))}–
+              {jpy(Math.max(...hidden.map((l) => l.priceJpy)))} from accounts and listings that
+              match scam patterns. Not real deals.
+            </span>
+          </div>
+          <button type="button" className="screen-toggle" onClick={() => setShowRisky(!showRisky)}>
             {showRisky ? "Hide again" : "Show anyway"}
           </button>
         </div>
       ) : null}
+      {shown.length === 0 ? <p className="empty">No listings on this site right now.</p> : null}
+      <div className="list">
+        {shown.map((l) => (
+          <ListingRow key={l.listingId} listing={l} market={market} best={l.listingId === bestId} />
+        ))}
+      </div>
     </section>
   );
 }
