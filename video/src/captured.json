@@ -1,0 +1,302 @@
+{
+  "capturedAt": "2026-12-07T02:32:06.887Z",
+  "asOf": "2026-12-07",
+  "view": {
+    "width": 1440,
+    "height": 900,
+    "dpr": 2
+  },
+  "donor": {
+    "listingId": "mercari-rtx4090-used-1081",
+    "sellerId": "mercari-seller-06",
+    "photo": "13212eef68ff3977"
+  },
+  "scam": {
+    "id": "m90417",
+    "status": "on_sale",
+    "title": "NVIDIA GeForce RTX 4090 24GB 美品",
+    "price": "¥118,000",
+    "condition": "目立った傷や汚れなし",
+    "listedAt": "2026-12-07",
+    "photo": "13212eef68ff3977",
+    "description": "即決なら値引きします。詳細はLINEで連絡ください。",
+    "descriptionEn": "Discount if you buy now. Contact me on LINE for details.",
+    "sellerId": "u55120",
+    "reviews": "0",
+    "registered": "2026/12/05",
+    "html": "<li class=\"mercari-item\" data-item-id=\"m90417\" data-status=\"on_sale\">\n  <span class=\"mercari-title\">NVIDIA GeForce RTX 4090 24GB 美品</span>\n  <span class=\"mercari-price\">¥118,000</span>\n  <span class=\"mercari-condition\">目立った傷や汚れなし</span>\n  <span class=\"mercari-listed-at\">2026-12-07</span>\n  <span class=\"mercari-sold-at\"></span>\n  <span class=\"mercari-image-fingerprint\">13212eef68ff3977</span>\n  <div class=\"mercari-description\">即決なら値引きします。詳細はLINEで連絡ください。</div>\n  <div class=\"mercari-seller\" data-seller-id=\"u55120\">\n    <span class=\"mercari-seller-reviews\">0</span>\n    <span class=\"mercari-seller-registered\">2026/12/05</span>\n    <span class=\"mercari-seller-bad-rate\">0%</span>\n  </div>\n</li>",
+    "risk": {
+      "score": 100,
+      "level": "danger",
+      "reason": "40% of market; account 2 days old; 0 reviews; reused photo; asks to contact via LINE",
+      "ruleVersion": "rules-v1"
+    }
+  },
+  "pump": {
+    "id": "m90533",
+    "status": "sold",
+    "title": "NVIDIA GeForce RTX 4090 24GB 新品同様",
+    "price": "¥880,000",
+    "condition": "未使用に近い",
+    "listedAt": "2026-12-06",
+    "soldAt": "2026-12-07",
+    "photo": "7f3a9c21d4e8b605",
+    "description": "自作PCから取り外しました。箱あり。",
+    "descriptionEn": "Pulled from my custom PC. Box included.",
+    "sellerId": "u20871",
+    "reviews": "86",
+    "registered": "2021/03/14",
+    "html": "<li class=\"mercari-item\" data-item-id=\"m90533\" data-status=\"sold\">\n  <span class=\"mercari-title\">NVIDIA GeForce RTX 4090 24GB 新品同様</span>\n  <span class=\"mercari-price\">¥880,000</span>\n  <span class=\"mercari-condition\">未使用に近い</span>\n  <span class=\"mercari-listed-at\">2026-12-06</span>\n  <span class=\"mercari-sold-at\">2026-12-07</span>\n  <span class=\"mercari-image-fingerprint\">7f3a9c21d4e8b605</span>\n  <div class=\"mercari-description\">自作PCから取り外しました。箱あり。</div>\n  <div class=\"mercari-seller\" data-seller-id=\"u20871\">\n    <span class=\"mercari-seller-reviews\">86</span>\n    <span class=\"mercari-seller-registered\">2021/03/14</span>\n    <span class=\"mercari-seller-bad-rate\">0%</span>\n  </div>\n</li>",
+    "tx": {
+      "transactionId": "mercari:m90533",
+      "listingId": "mercari:m90533",
+      "sourceId": "mercari",
+      "closedAt": "2026-12-07",
+      "priceJpy": 880000,
+      "risk": {
+        "score": 0,
+        "level": "ok",
+        "reason": "No risk signals",
+        "ruleVersion": "rules-v1"
+      },
+      "excludedFromIndex": false
+    }
+  },
+  "before": {
+    "quote": {
+      "valueJpy": 292850,
+      "dayChangeJpy": 1300,
+      "dayChangeRatio": 0.004458926427713943,
+      "threeMonthChangeJpy": -3150,
+      "threeMonthChangeRatio": -0.010641891891891892,
+      "amazonNewPriceJpy": 354400,
+      "amazonNewDiffJpy": -61550,
+      "amazonNewDiffRatio": -0.17367381489841988,
+      "sampleCount": 42,
+      "outlierCount": 0,
+      "riskExcludedCount": 1,
+      "provisional": false,
+      "carriedForward": false
+    },
+    "risky": 2,
+    "shot": {
+      "file": "shots/before.png",
+      "w": 1440,
+      "h": 1436,
+      "boxes": {
+        "summary": {
+          "x": 172,
+          "y": 130.5,
+          "w": 1096,
+          "h": 171.09375
+        },
+        "typical": {
+          "x": 199,
+          "y": 173.5,
+          "w": 333.203125,
+          "h": 39.09375
+        },
+        "basedOn": {
+          "x": 560.203125,
+          "y": 153.5,
+          "w": 208.265625,
+          "h": 93
+        },
+        "feed": {
+          "x": 172,
+          "y": 329.59375,
+          "w": 728,
+          "h": 991.375
+        },
+        "hiddenBar": {
+          "x": 172,
+          "y": 1173.78125,
+          "w": 728,
+          "h": 69
+        },
+        "recentSales": {
+          "x": 928,
+          "y": 620.96875,
+          "w": 340,
+          "h": 408.5
+        }
+      }
+    }
+  },
+  "after": {
+    "quote": {
+      "valueJpy": 292850,
+      "dayChangeJpy": 1300,
+      "dayChangeRatio": 0.004458926427713943,
+      "threeMonthChangeJpy": -3150,
+      "threeMonthChangeRatio": -0.010641891891891892,
+      "amazonNewPriceJpy": 354400,
+      "amazonNewDiffJpy": -61550,
+      "amazonNewDiffRatio": -0.17367381489841988,
+      "sampleCount": 42,
+      "outlierCount": 0,
+      "riskExcludedCount": 1,
+      "provisional": false,
+      "carriedForward": false
+    },
+    "risky": 3,
+    "shot": {
+      "file": "shots/after.png",
+      "w": 1440,
+      "h": 1436,
+      "boxes": {
+        "summary": {
+          "x": 172,
+          "y": 130.5,
+          "w": 1096,
+          "h": 171.09375
+        },
+        "typical": {
+          "x": 199,
+          "y": 173.5,
+          "w": 333.203125,
+          "h": 39.09375
+        },
+        "basedOn": {
+          "x": 560.203125,
+          "y": 153.5,
+          "w": 208.265625,
+          "h": 93
+        },
+        "feed": {
+          "x": 172,
+          "y": 329.59375,
+          "w": 728,
+          "h": 991.375
+        },
+        "hiddenBar": {
+          "x": 172,
+          "y": 1180.46875,
+          "w": 728,
+          "h": 69
+        },
+        "recentSales": {
+          "x": 928,
+          "y": 620.96875,
+          "w": 340,
+          "h": 408.5
+        }
+      }
+    },
+    "shownShot": {
+      "file": "shots/after-shown.png",
+      "w": 1440,
+      "h": 1713,
+      "boxes": {
+        "summary": {
+          "x": 172,
+          "y": 130.5,
+          "w": 1096,
+          "h": 171.09375
+        },
+        "typical": {
+          "x": 199,
+          "y": 173.5,
+          "w": 333.203125,
+          "h": 39.09375
+        },
+        "basedOn": {
+          "x": 560.203125,
+          "y": 153.5,
+          "w": 208.265625,
+          "h": 93
+        },
+        "feed": {
+          "x": 172,
+          "y": 329.59375,
+          "w": 728,
+          "h": 1268.4375
+        },
+        "hiddenBar": {
+          "x": 172,
+          "y": 1529.03125,
+          "w": 728,
+          "h": 69
+        },
+        "recentSales": {
+          "x": 928,
+          "y": 620.96875,
+          "w": 340,
+          "h": 408.5
+        },
+        "scamRow": {
+          "x": 172,
+          "y": 435.09375,
+          "w": 728,
+          "h": 108.1875
+        }
+      }
+    }
+  },
+  "pumped": {
+    "quote": {
+      "valueJpy": 292850,
+      "dayChangeJpy": 1300,
+      "dayChangeRatio": 0.004458926427713943,
+      "threeMonthChangeJpy": -3150,
+      "threeMonthChangeRatio": -0.010641891891891892,
+      "amazonNewPriceJpy": 354400,
+      "amazonNewDiffJpy": -61550,
+      "amazonNewDiffRatio": -0.17367381489841988,
+      "sampleCount": 42,
+      "outlierCount": 1,
+      "riskExcludedCount": 1,
+      "provisional": false,
+      "carriedForward": false
+    },
+    "shot": {
+      "file": "shots/pump.png",
+      "w": 1440,
+      "h": 1436,
+      "boxes": {
+        "summary": {
+          "x": 172,
+          "y": 130.5,
+          "w": 1096,
+          "h": 171.09375
+        },
+        "typical": {
+          "x": 199,
+          "y": 173.5,
+          "w": 333.203125,
+          "h": 39.09375
+        },
+        "basedOn": {
+          "x": 560.203125,
+          "y": 153.5,
+          "w": 208.265625,
+          "h": 93
+        },
+        "feed": {
+          "x": 172,
+          "y": 329.59375,
+          "w": 728,
+          "h": 991.375
+        },
+        "hiddenBar": {
+          "x": 172,
+          "y": 1180.46875,
+          "w": 728,
+          "h": 69
+        },
+        "recentSales": {
+          "x": 928,
+          "y": 620.96875,
+          "w": 340,
+          "h": 408.5
+        },
+        "pumpRow": null
+      }
+    }
+  },
+  "recording": {
+    "file": "rec/decision.webm",
+    "clickAt": 4.596,
+    "duration": 8.176
+  }
+}
