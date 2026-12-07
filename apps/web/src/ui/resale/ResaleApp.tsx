@@ -18,7 +18,17 @@ export function ResaleApp() {
       <header className="topbar">
         <div className="wrap bar">
           <div className="logo">
-            GPU <span>Price Finder</span>
+            <svg
+              className="logo-mark"
+              viewBox="0 0 20 20"
+              width="20"
+              height="20"
+              aria-hidden="true"
+            >
+              <rect x="1" y="1" width="18" height="18" rx="5" />
+              <path d="m6 10.5 2.6 2.5L14 7.5" />
+            </svg>
+            GPU Price Finder
           </div>
           <div className="meta">
             {v ? `Updated ${shortDate(v.asOfDate)} · ` : ""}listings from Mercari, Yahoo! Auctions

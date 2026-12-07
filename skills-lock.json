@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "design-tokens": {
+      "commit": "c259656c76d9758d7ead46b0d2f125cbe84f8665",
+      "computedHash": "2ed4192ea7e273c57f80da63db0925ac4d1f4ce8c0ddec3f1ec1d199db080234",
+      "skillPath": "design-tokens/SKILL.md",
+      "source": "julianoczkowski/designer-skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
