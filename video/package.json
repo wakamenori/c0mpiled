@@ -1,0 +1,23 @@
+{
+  "name": "c0mpiled-demo-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node scripts/capture.mjs",
+    "studio": "remotion studio src/index.ts",
+    "still": "remotion still src/index.ts Demo",
+    "render": "remotion render src/index.ts Demo out/c0mpiled-demo.mp4 --codec=h264 --crf=18"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "@remotion/google-fonts": "4.0.548",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.2",
+    "playwright": "1.65.0",
+    "typescript": "5.8.3"
+  }
+}
